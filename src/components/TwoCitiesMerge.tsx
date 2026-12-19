@@ -134,7 +134,7 @@ function RightCitySvg() {
       <rect x="68" y="48" width="28" height="100" rx="2" fill="#AA9788" />
       <path d="M68 48 L82 22 L96 48 Z" fill="#756356" />
       <circle cx="82" cy="64" r="6" fill="#F7F3ED" />
-      <circle cx="82" cy="64" r="2.2" fill="#C91670" />
+      <circle cx="82" cy="64" r="2.5" fill="#29C8D6" />
 
       {/* Rounded modern arch building */}
       <path d="M106 148 V86 C106 58, 150 58, 150 86 V148 Z" fill="#C9B3A0" />
@@ -368,7 +368,7 @@ export function TwoCitiesMerge() {
               }}
               className="pointer-events-none absolute left-1/2 top-4 sm:top-6 z-20 -translate-x-1/2 flex items-center gap-5"
             >
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="#E98AB8">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="#29C8D6">
                 <path d="M8 0l1.8 6.2L16 8l-6.2 1.8L8 16l-1.8-6.2L0 8l6.2-1.8L8 0z" />
               </svg>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="#C91670">
@@ -386,7 +386,7 @@ export function TwoCitiesMerge() {
                 opacity: reducedMotion ? 0.35 : lineOpacity,
                 scaleX: reducedMotion ? 1 : lineScaleX,
               }}
-              className="pointer-events-none absolute left-1/2 top-[62%] z-10 h-[2px] w-48 sm:w-72 -translate-x-1/2 origin-center rounded-full bg-gradient-to-r from-transparent via-[#C91670] to-transparent"
+              className="pointer-events-none absolute left-1/2 top-[62%] z-10 h-[2px] w-48 sm:w-72 -translate-x-1/2 origin-center rounded-full bg-gradient-to-r from-[#C91670] via-[#E98AB8] to-[#29C8D6]"
             />
 
             {/* Two City Landscapes sliding seamlessly together into one skyline */}

@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/memories",
     "/for-friends",
     "/how-it-works",
+    "/how-privacy-works",
     "/start",
     "/about",
     "/contact",

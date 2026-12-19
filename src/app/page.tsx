@@ -8,6 +8,7 @@ import {
   DrawTogetherShowcase,
   ModesComparisonSection,
   HowItWorksSection,
+  PrivacyPromiseSection,
   FaqSection,
   FinalCtaSection,
 } from "@/components/HomeSections";
@@ -44,6 +45,7 @@ export default function HomePage() {
       <DrawTogetherShowcase />
       <ModesComparisonSection />
       <HowItWorksSection />
+      <PrivacyPromiseSection />
       <FaqSection />
       <FinalCtaSection />
     </>

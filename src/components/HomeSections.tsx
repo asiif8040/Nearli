@@ -373,10 +373,10 @@ export function ModesComparisonSection() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true, amount: 0.25 }}
             transition={{ duration: 0.65 }}
-            className="group flex flex-col justify-between bg-soft-lavender/50 border border-sand p-8 sm:p-12 min-h-[380px] transition-colors hover:bg-soft-lavender/80"
+            className="group flex flex-col justify-between bg-[#E9F9FB] border border-[#29C8D6]/35 p-8 sm:p-12 min-h-[380px] transition-colors hover:bg-[#D5F4F8]"
           >
             <div className="space-y-4">
-              <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#1A97A3]">
                 Friends Mode
               </p>
               <h3 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-espresso max-w-sm">
@@ -389,7 +389,7 @@ export function ModesComparisonSection() {
             <div className="pt-8">
               <Link
                 href="/for-friends"
-                className="inline-flex items-center gap-2 rounded-full border border-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-espresso transition group-hover:bg-espresso group-hover:text-warm-ivory"
+                className="inline-flex items-center gap-2 rounded-full bg-[#29C8D6] px-6 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#162224] transition hover:bg-[#1FB2BF] group-hover:translate-x-1"
               >
                 <span>Explore Friends Mode</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -471,7 +471,53 @@ export function HowItWorksSection() {
 }
 
 /* ---------------------------------------------------
- * 08 — MINIMAL SWISS FAQ
+ * 08 — PRIVACY PROMISE (Between 07 & FAQ)
+ * --------------------------------------------------- */
+export function PrivacyPromiseSection() {
+  return (
+    <section className="py-20 sm:py-28 border-b border-sand/60 bg-soft-nude/45">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.35 }}
+          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          className="mx-auto max-w-4xl text-center space-y-6"
+        >
+          <div className="flex items-center justify-center gap-3 text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+            <span className="font-mono font-semibold text-[#C91670]">08</span>
+            <span className="h-[1px] w-6 bg-[#C91670]/45" />
+            <span>Private by Heart</span>
+          </div>
+
+          <h2 className="font-display text-3xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.035em] leading-[1.08] text-espresso">
+            Your calls, your photos, your words.{" "}
+            <span className="text-[#C91670] font-normal italic">
+              Strictly between the two of you.
+            </span>
+          </h2>
+
+          <p className="mx-auto max-w-xl text-sm sm:text-base text-muted-brown leading-relaxed">
+            No accounts, no recordings, no ad trackers — just a quiet little world that fades cleanly when you leave.
+          </p>
+
+          <div className="pt-2">
+            <Link
+              href="/how-privacy-works"
+              className="group inline-flex items-center gap-2 border-b-2 border-[#C91670] pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso transition hover:text-[#C91670]"
+            >
+              <span>How privacy works</span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#C91670] transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </Link>
+          </div>
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------
+ * 09 — MINIMAL SWISS FAQ
  * --------------------------------------------------- */
 export function FaqSection() {
   const [openIdx, setOpenIdx] = useState<number | null>(0);
@@ -482,7 +528,7 @@ export function FaqSection() {
       <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-4">
-            <Eyebrow num="08" label="FAQ" />
+            <Eyebrow num="09" label="FAQ" />
             <h2 className="font-display text-4xl font-semibold tracking-[-0.035em] text-espresso">
               Clear answers.
             </h2>

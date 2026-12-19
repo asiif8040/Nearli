@@ -377,7 +377,39 @@ export function RoomClient({
                   All Activities
                 </button>
               </div>
-              <GamePlayerClient slug={activeGame.slug} />
+              <GamePlayerClient
+                slug={activeGame.slug}
+                ludoMultiplayer={
+                  activeGame.slug === "ludo" && memberId
+                    ? {
+                        roomCode: room.code,
+                        inviteToken: token,
+                        memberId,
+                        mySlot: room.members[0]?.id === memberId ? 0 : 1,
+                      }
+                    : undefined
+                }
+                tttMultiplayer={
+                  activeGame.slug === "tic-tac-toe" && memberId
+                    ? {
+                        roomCode: room.code,
+                        inviteToken: token,
+                        memberId,
+                        mySlot: room.members[0]?.id === memberId ? 0 : 1,
+                      }
+                    : undefined
+                }
+                dotsMultiplayer={
+                  activeGame.slug === "dots-and-boxes" && memberId
+                    ? {
+                        roomCode: room.code,
+                        inviteToken: token,
+                        memberId,
+                        mySlot: room.members[0]?.id === memberId ? 0 : 1,
+                      }
+                    : undefined
+                }
+              />
             </div>
           ) : (
             <div className="rounded-[28px] border border-border-warm bg-white p-5 sm:p-7 shadow-xs space-y-5">

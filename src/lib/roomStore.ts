@@ -1,5 +1,8 @@
 import crypto from "crypto";
 import type { ExperienceMode } from "@/data/catalog";
+import type { LudoGameState } from "@/lib/ludoEngine";
+import type { TicTacToeState } from "@/lib/ticTacToeEngine";
+import type { DotsState } from "@/lib/dotsAndBoxesEngine";
 
 export interface RoomMember {
   id: string;
@@ -34,6 +37,9 @@ export interface RoomRecord {
   members: RoomMember[];
   messages: RoomMessage[];
   signals: SignalMessage[];
+  ludoState?: LudoGameState;
+  ticTacToeState?: TicTacToeState;
+  dotsState?: DotsState;
   activeActivity: string;
 }
 

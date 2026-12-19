@@ -3,10 +3,22 @@
 import React from "react";
 import { WouldYouRatherGame, TruthOrDareGame } from "./CardPromptGames";
 import { SecretWordGame, MemoryChallengeGame } from "./WordAndMemoryGames";
-import { TicTacToeGame, DotsAndBoxesGame, LudoGame } from "./BoardGames";
 import { DateWheelGame } from "./DateWheelGame";
+import { LudoGameSuite, type LudoMultiplayerProps } from "../ludo/LudoGameSuite";
+import { TicTacToeSuite, type TTTMultiplayerProps } from "../tictactoe/TicTacToeSuite";
+import { DotsAndBoxesSuite, type DotsMultiplayerProps } from "../dots/DotsAndBoxesSuite";
 
-export function GamePlayerClient({ slug }: { slug: string }) {
+export function GamePlayerClient({
+  slug,
+  ludoMultiplayer,
+  tttMultiplayer,
+  dotsMultiplayer,
+}: {
+  slug: string;
+  ludoMultiplayer?: LudoMultiplayerProps;
+  tttMultiplayer?: TTTMultiplayerProps;
+  dotsMultiplayer?: DotsMultiplayerProps;
+}) {
   switch (slug) {
     case "would-you-rather":
       return <WouldYouRatherGame />;
@@ -15,11 +27,11 @@ export function GamePlayerClient({ slug }: { slug: string }) {
     case "secret-word":
       return <SecretWordGame />;
     case "tic-tac-toe":
-      return <TicTacToeGame />;
+      return <TicTacToeSuite multiplayer={tttMultiplayer} />;
     case "ludo":
-      return <LudoGame />;
+      return <LudoGameSuite multiplayer={ludoMultiplayer} />;
     case "dots-and-boxes":
-      return <DotsAndBoxesGame />;
+      return <DotsAndBoxesSuite multiplayer={dotsMultiplayer} />;
     case "memory-challenge":
       return <MemoryChallengeGame />;
     case "date-wheel":

@@ -154,7 +154,7 @@ export function HeroSection() {
                 cx="480"
                 cy="78"
                 r="4"
-                fill="#302823"
+                fill="#29C8D6"
                 initial={{ scale: 0 }}
                 animate={{ scale: 1 }}
                 transition={{ delay: 1.6 }}

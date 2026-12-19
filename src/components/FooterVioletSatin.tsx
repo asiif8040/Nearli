@@ -82,12 +82,12 @@ const FRAG_SRC = `
     float sheen = pow(rdv, 14.0);
     float rim = pow(1.0 - max(n.z, 0.0), 2.2);
 
-    // Exact violet satin palette
-    vec3 deepFold  = vec3(0.035, 0.024, 0.075); // #090613
-    vec3 shadowCol = vec3(0.200, 0.141, 0.353); // #33245a
-    vec3 clothCol  = vec3(0.471, 0.376, 0.722); // #7860b8
-    vec3 highlight = vec3(0.741, 0.620, 0.976); // #bd9ef9
-    vec3 peakCol   = vec3(0.941, 0.871, 1.000); // #f0deff
+    // Raspberry pink satin palette (matching NEARLI primary #C91670)
+    vec3 deepFold  = vec3(0.078, 0.016, 0.047); // #14040c
+    vec3 shadowCol = vec3(0.306, 0.039, 0.173); // #4e0a2c
+    vec3 clothCol  = vec3(0.788, 0.086, 0.439); // #c91670
+    vec3 highlight = vec3(0.914, 0.541, 0.722); // #e98ab8
+    vec3 peakCol   = vec3(0.984, 0.894, 0.937); // #fbe4ef
 
     vec3 col = mix(deepFold, shadowCol, cavity * 0.92);
     col = mix(col, clothCol, body * (0.45 + 0.55 * cavity));
@@ -377,7 +377,7 @@ export function FooterVioletSatin() {
 
     (window as unknown as Record<string, unknown>).SilkHero = { mount };
     return mount(root);
-  }, []);
+  }, [FRAG_SRC]);
 
   const placeLightFromPadEvent = (e: React.PointerEvent<HTMLDivElement>) => {
     const pad = padRef.current;
@@ -450,18 +450,19 @@ export function FooterVioletSatin() {
   return (
     <>
       <div ref={rootRef} data-sk="" className="sk pointer-events-none absolute inset-0 z-0 overflow-hidden">
-        {/* WebGL Fallback: 3 blurred radial gradients in the same violet satin palette */}
+        {/* WebGL Fallback: 3 blurred radial gradients in the same raspberry-pink satin palette */}
         <div
           aria-hidden="true"
           className="absolute inset-0 transition-opacity duration-500"
           style={{
             opacity: webglOk ? 0 : 1,
             background:
-              "radial-gradient(ellipse at 72% 28%, rgba(189,158,249,0.45), transparent 55%), radial-gradient(ellipse at 28% 72%, rgba(120,96,184,0.35), transparent 55%), radial-gradient(ellipse at 50% 50%, #33245a 0%, #090613 100%)",
+              "radial-gradient(ellipse at 72% 28%, rgba(233,138,184,0.45), transparent 55%), radial-gradient(ellipse at 28% 72%, rgba(201,22,112,0.38), transparent 55%), radial-gradient(ellipse at 50% 50%, #4e0a2c 0%, #14040c 100%)",
           }}
         />
 
         <canvas
+          key="raspberry-c91670"
           data-sk-canvas=""
           aria-hidden="true"
           className="block h-full w-full"
@@ -472,13 +473,13 @@ export function FooterVioletSatin() {
       {webglOk && (
         <div
           ref={inspectorRef}
-          className="pointer-events-auto hidden min-[1041px]:block absolute right-8 bottom-24 z-20 w-[212px] rounded-[16px] p-3.5 text-[#f6f2ff]"
+          className="pointer-events-auto hidden min-[1041px]:block absolute right-8 bottom-24 z-20 w-[212px] rounded-[16px] p-3.5 text-[#fdf2f7]"
           style={{
-            background: "rgba(20, 13, 38, 0.62)",
+            background: "rgba(38, 10, 24, 0.62)",
             backdropFilter: "blur(18px)",
             WebkitBackdropFilter: "blur(18px)",
             boxShadow:
-              "inset 0 0 0 1px rgba(255,255,255,0.15), 0 24px 48px -18px rgba(9,6,19,0.75)",
+              "inset 0 0 0 1px rgba(255,255,255,0.15), 0 24px 48px -18px rgba(20,4,12,0.75)",
           }}
         >
           <div className="mb-2.5 flex items-baseline justify-between text-[11px]">
@@ -500,9 +501,9 @@ export function FooterVioletSatin() {
             onPointerUp={handlePadPointerUp}
             onPointerCancel={handlePadPointerUp}
             onKeyDown={handlePadKeyDown}
-            className="relative aspect-[6/5] w-full overflow-hidden rounded-[10px] cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f0deff] touch-none"
+            className="relative aspect-[6/5] w-full overflow-hidden rounded-[10px] cursor-crosshair focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5d5e5] touch-none"
             style={{
-              background: "rgba(9, 6, 19, 0.55)",
+              background: "rgba(20, 4, 12, 0.55)",
               boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.12)",
             }}
           >
@@ -514,7 +515,7 @@ export function FooterVioletSatin() {
                 left: `${bulbLeftPct}%`,
                 top: `${bulbTopPct}%`,
                 background:
-                  "radial-gradient(circle, rgba(189,158,249,0.34) 0%, transparent 72%)",
+                  "radial-gradient(circle, rgba(233,138,184,0.38) 0%, transparent 72%)",
               }}
             />
 
@@ -544,7 +545,7 @@ export function FooterVioletSatin() {
                 y1="0"
                 x2={bx}
                 y2={by}
-                stroke="rgba(189,158,249,0.55)"
+                stroke="rgba(233,138,184,0.65)"
                 strokeWidth="1.2"
               />
             </svg>
@@ -552,11 +553,11 @@ export function FooterVioletSatin() {
             {/* 12px glowing bulb */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f0deff]"
+              className="pointer-events-none absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#fbe4ef]"
               style={{
                 left: `${bulbLeftPct}%`,
                 top: `${bulbTopPct}%`,
-                boxShadow: "0 0 12px 3px rgba(189,158,249,0.85)",
+                boxShadow: "0 0 12px 3px rgba(201,22,112,0.85)",
               }}
             />
           </div>

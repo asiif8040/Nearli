@@ -247,7 +247,12 @@ export function SwissDateWheel() {
           type="button"
           onClick={() => setSoundOn((s) => !s)}
           aria-pressed={soundOn}
-          className="inline-flex items-center gap-1.5 rounded-full border border-sand px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-brown transition hover:border-espresso hover:text-espresso"
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-4 py-3 text-[11px] font-medium uppercase tracking-[0.12em] transition",
+            soundOn
+              ? "border-[#29C8D6] bg-[#E9F9FB] text-[#1A97A3]"
+              : "border-sand text-muted-brown hover:border-[#29C8D6] hover:text-[#1A97A3]"
+          )}
         >
           {soundOn ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
           <span>{soundOn ? "Sound On" : "Sound Off"}</span>

@@ -38,7 +38,7 @@ export function BrandLogo({
             cx="4"
             cy="15"
             r="2.8"
-            fill={isLight ? "#F7F3ED" : "#302823"}
+            fill={isLight ? "#F7F3ED" : "#29C8D6"}
             className="transition-transform duration-300 origin-[4px_15px] group-hover:scale-110"
           />
           <circle
