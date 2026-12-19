@@ -1,140 +1,207 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
-import { ArrowRight, Compass, Heart, Sparkles, MessageCircle } from "lucide-react";
+import { motion, useScroll, useTransform } from "framer-motion";
+import { ArrowUpRight, Sparkles, Video } from "lucide-react";
 import { HeroMiniDemo } from "./HeroMiniDemo";
 
+const HEADLINE_LINES = ["Distance fades.", "Moments stay."];
+
 export function HeroSection() {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ["start start", "end start"],
+  });
+
+  // Gentle scroll-linked parallax (GPU transforms only)
+  const floatLeftY = useTransform(scrollYProgress, [0, 1], [0, -34]);
+  const floatRightY = useTransform(scrollYProgress, [0, 1], [0, 28]);
+  const mediaScale = useTransform(scrollYProgress, [0, 1], [1, 1.03]);
+
   return (
-    <section className="relative overflow-hidden pt-28 pb-16 sm:pt-36 sm:pb-24 lg:pt-40 lg:pb-28">
-      {/* Subtle atmospheric color washes */}
+    <section
+      ref={sectionRef}
+      className="relative overflow-hidden bg-warm-ivory pt-28 pb-16 sm:pt-36 sm:pb-24 lg:pt-40 lg:pb-28 border-b border-sand/60"
+    >
+      {/* Subtle Swiss 12-column hairline guide */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 -left-24 h-[420px] w-[420px] rounded-full bg-blush/70 blur-[90px]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute top-16 -right-32 h-[460px] w-[460px] rounded-full bg-lavender/45 blur-[100px]"
+        className="pointer-events-none absolute inset-0 mx-auto max-w-[1400px] bg-swiss-grid opacity-55"
       />
 
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-10">
-          {/* LEFT: Editorial Copy */}
-          <div className="lg:col-span-6 space-y-7">
+      {/* Soft atmospheric neutral wash */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 right-0 h-[480px] w-[480px] rounded-full bg-soft-lavender/45 blur-[120px]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 -left-24 h-[360px] w-[360px] rounded-full bg-dusty-rose/30 blur-[110px]"
+      />
+
+      <div className="relative mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 items-end gap-12 lg:grid-cols-12 lg:gap-8">
+          {/* LEFT: Monumental Swiss Headline (7 cols) */}
+          <div className="lg:col-span-6 space-y-8">
             <motion.div
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.45 }}
-              className="inline-flex items-center gap-2 rounded-full border border-border-warm bg-white/80 px-3.5 py-1.5 text-xs font-medium text-plum shadow-xs backdrop-blur-xs"
+              className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown"
             >
-              <Sparkles className="h-3.5 w-3.5 text-coral-deep" />
-              <span>Couple Mode &amp; Friends Mode · Made for two</span>
+              <span className="h-[1px] w-8 bg-taupe" />
+              <span>Couple &amp; Friends · Made for two</span>
             </motion.div>
 
-            <motion.h1
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.08 }}
-              className="font-display text-4xl font-medium tracking-[-0.025em] text-plum sm:text-5xl lg:text-[3.75rem] lg:leading-[1.06]"
-            >
-              Distance is just a detail.{" "}
-              <span className="italic font-normal text-coral-deep">
-                Together
-              </span>{" "}
-              is the feeling.
-            </motion.h1>
+            <h1 className="font-display text-[3.2rem] sm:text-[4.5rem] lg:text-[5.25rem] xl:text-[5.75rem] font-semibold leading-[0.95] tracking-[-0.04em] text-espresso">
+              {HEADLINE_LINES.map((line, i) => (
+                <span key={line} className="block overflow-hidden">
+                  <motion.span
+                    initial={{ y: "105%" }}
+                    animate={{ y: 0 }}
+                    transition={{
+                      duration: 0.72,
+                      delay: 0.1 + i * 0.12,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className={i === 1 ? "block text-muted-brown font-normal italic" : "block"}
+                  >
+                    {line}
+                  </motion.span>
+                </span>
+              ))}
+            </h1>
 
             <motion.p
-              initial={{ opacity: 0, y: 16 }}
+              initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.55, delay: 0.16 }}
-              className="max-w-xl text-base leading-relaxed text-muted sm:text-lg"
+              transition={{ duration: 0.55, delay: 0.3 }}
+              className="max-w-md text-base sm:text-lg leading-relaxed text-muted-brown"
             >
-              Play, laugh, create memories and spend meaningful time together — even when you&apos;re miles apart. One private digital room for your favourite person.
+              Your own little world to play, connect and create memories together.
             </motion.p>
 
             <motion.div
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.24 }}
-              className="flex flex-col gap-3 sm:flex-row sm:items-center"
+              transition={{ duration: 0.55, delay: 0.4 }}
+              className="flex flex-wrap items-center gap-3.5"
             >
               <Link
                 href="/start"
-                className="group inline-flex items-center justify-center gap-2.5 rounded-full bg-plum px-7 py-3.5 text-sm font-semibold text-ivory shadow-[0_18px_35px_-16px_rgba(53,35,63,0.75)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-midnight"
+                className="group inline-flex items-center gap-2.5 rounded-full bg-espresso px-7 py-3.5 text-sm font-medium text-warm-ivory transition-all duration-200 hover:-translate-y-0.5 hover:bg-espresso/90"
               >
-                <span>Create Your Private Room</span>
-                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                <span>Start Together</span>
+                <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </Link>
               <Link
                 href="/explore"
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-border-warm bg-white/85 px-6 py-3.5 text-sm font-semibold text-plum transition-all duration-200 hover:border-plum/30 hover:bg-blush/40"
+                className="inline-flex items-center gap-2 rounded-full border border-espresso/25 bg-transparent px-6 py-3.5 text-sm font-medium text-espresso transition-all duration-200 hover:border-espresso hover:bg-soft-nude/50"
               >
-                <Compass className="h-4 w-4 text-plum/80" />
-                <span>Explore Activities</span>
+                <span>Explore Experiences</span>
               </Link>
             </motion.div>
 
-            <motion.p
+            {/* Minimal index metadata row */}
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              transition={{ duration: 0.5, delay: 0.32 }}
-              className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-muted"
+              transition={{ delay: 0.55, duration: 0.5 }}
+              className="pt-4 border-t border-sand/60 flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] font-medium uppercase tracking-[0.14em] text-muted-brown"
             >
-              <span>Free to start</span>
-              <span aria-hidden="true" className="text-coral">·</span>
-              <span>No installation</span>
-              <span aria-hidden="true" className="text-coral">·</span>
-              <span>Made for two</span>
-            </motion.p>
+              <span>01 · Free to start</span>
+              <span>02 · Zero install</span>
+              <span>03 · Private room</span>
+            </motion.div>
           </div>
 
-          {/* RIGHT: Layered Interactive Product Showcase */}
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.14 }}
-            className="relative lg:col-span-6"
-          >
-            {/* Floating top-left message bubble */}
-            <motion.div
-              animate={{ y: [0, -6, 0] }}
-              transition={{ duration: 5.2, repeat: Infinity, ease: "easeInOut" }}
-              className="hidden sm:flex absolute -top-6 -left-5 z-20 items-center gap-2.5 rounded-2xl border border-border-warm bg-white/95 px-3.5 py-2.5 shadow-editorial backdrop-blur-sm"
+          {/* RIGHT: Asymmetrical Layered Visual Composition (6 cols) */}
+          <div className="relative lg:col-span-6">
+            {/* Self-drawing decorative connection line behind showcase */}
+            <svg
+              viewBox="0 0 500 120"
+              fill="none"
+              aria-hidden="true"
+              className="hidden sm:block pointer-events-none absolute -top-12 -left-16 w-[120%] h-24 opacity-50"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blush text-coral-deep">
-                <MessageCircle className="h-4 w-4" />
+              <motion.path
+                d="M 10 90 C 140 10, 340 10, 480 78"
+                stroke="#AA9788"
+                strokeWidth="1.2"
+                strokeDasharray="4 6"
+                initial={{ pathLength: 0 }}
+                animate={{ pathLength: 1 }}
+                transition={{ duration: 1.4, delay: 0.35, ease: "easeInOut" }}
+              />
+              <motion.circle
+                cx="10"
+                cy="90"
+                r="4"
+                fill="#D8AAA5"
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 0.35 }}
+              />
+              <motion.circle
+                cx="480"
+                cy="78"
+                r="4"
+                fill="#302823"
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: 1.6 }}
+              />
+            </svg>
+
+            {/* Floating micro-pill: Video Call */}
+            <motion.div
+              style={{ y: floatLeftY }}
+              initial={{ opacity: 0, x: -24 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.65, delay: 0.45 }}
+              whileHover={{ y: -4 }}
+              className="hidden sm:flex absolute -top-7 left-3 z-20 items-center gap-2.5 border border-sand bg-pure-white px-3.5 py-2 shadow-editorial"
+            >
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-soft-nude text-espresso">
+                <Video className="h-3.5 w-3.5" />
               </span>
               <div className="leading-tight">
-                <p className="text-[11px] font-semibold text-plum">
-                  &ldquo;Ready for our rematch?&rdquo;
-                </p>
-                <p className="text-[10px] text-muted">Private room · Just now</p>
+                <p className="text-[11px] font-semibold text-espresso">Room active</p>
+                <p className="text-[10px] text-muted-brown">2 of 2 connected</p>
               </div>
             </motion.div>
 
-            {/* Main 6-scene animated product walkthrough */}
-            <HeroMiniDemo className="relative z-10" />
-
-            {/* Floating bottom-right keepsake pill */}
+            {/* Main Hero Video / Animated Product Demo */}
             <motion.div
-              animate={{ y: [0, 6, 0] }}
-              transition={{ duration: 6, repeat: Infinity, ease: "easeInOut", delay: 0.4 }}
-              className="hidden sm:flex absolute -bottom-5 -right-3 z-20 items-center gap-2.5 rounded-2xl border border-border-warm bg-white/95 px-3.5 py-2.5 shadow-editorial backdrop-blur-sm"
+              style={{ scale: mediaScale }}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.75, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="relative z-10"
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-lavender/45 text-plum">
-                <Heart className="h-4 w-4 fill-coral/70 text-coral-deep" />
-              </span>
+              <HeroMiniDemo
+                videoSrc={process.env.NEXT_PUBLIC_HERO_VIDEO_URL || undefined}
+              />
+            </motion.div>
+
+            {/* Floating bottom-right keepsake tag */}
+            <motion.div
+              style={{ y: floatRightY }}
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.65, delay: 0.6 }}
+              whileHover={{ y: -4 }}
+              className="hidden sm:flex absolute -bottom-6 right-4 z-20 items-center gap-2.5 border border-sand bg-soft-nude px-4 py-2.5 shadow-editorial"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-espresso" />
               <div className="leading-tight">
-                <p className="text-[11px] font-semibold text-plum">
-                  Couple &amp; Friends Modes
-                </p>
-                <p className="text-[10px] text-muted">Switch vibe anytime</p>
+                <p className="text-[11px] font-semibold text-espresso">8 games · Date wheel</p>
+                <p className="text-[10px] text-muted-brown">Photobooth &amp; canvas</p>
               </div>
             </motion.div>
-          </motion.div>
+          </div>
         </div>
       </div>
     </section>

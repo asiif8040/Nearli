@@ -1,270 +1,307 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-  ArrowRight,
-  ChevronDown,
-  Clock,
-  Globe,
-  Heart,
-  Lock,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  Smartphone,
-  Link2,
-  Camera,
-  Palette,
-  BookOpen,
-  Mail,
-  CalendarHeart,
-  MapPin,
-  Home as HomeIcon,
-  Gamepad2,
-  MessageSquareHeart,
-  Music,
-  Film,
-  Compass,
-  Check,
-} from "lucide-react";
-import {
-  EXPLORE_CATEGORIES,
-  GAMES_CATALOG,
-  FAQ_ITEMS,
-} from "@/data/catalog";
+  motion,
+  AnimatePresence,
+  useScroll,
+  useTransform,
+} from "framer-motion";
+import { ArrowUpRight, Plus, Minus, Camera, PenTool, BookOpen, Calendar, Mail } from "lucide-react";
+import { GAMES_CATALOG, FAQ_ITEMS } from "@/data/catalog";
 import { cn, formatTimeInZone, getDayPeriodInZone } from "@/lib/utils";
+import { SwissDateWheel } from "./SwissDateWheel";
 
 const CITY_PRESETS = [
   {
     id: "mumbai-london",
-    label: "Mumbai ↔ London",
-    cityA: { name: "Mumbai", country: "India", tz: "Asia/Kolkata" },
-    cityB: { name: "London", country: "UK", tz: "Europe/London" },
+    label: "Mumbai / London",
+    a: { name: "Mumbai", tz: "Asia/Kolkata" },
+    b: { name: "London", tz: "Europe/London" },
   },
   {
     id: "nyc-tokyo",
-    label: "New York ↔ Tokyo",
-    cityA: { name: "New York", country: "USA", tz: "America/New_York" },
-    cityB: { name: "Tokyo", country: "Japan", tz: "Asia/Tokyo" },
+    label: "New York / Tokyo",
+    a: { name: "New York", tz: "America/New_York" },
+    b: { name: "Tokyo", tz: "Asia/Tokyo" },
   },
   {
     id: "sf-berlin",
-    label: "San Francisco ↔ Berlin",
-    cityA: { name: "San Francisco", country: "USA", tz: "America/Los_Angeles" },
-    cityB: { name: "Berlin", country: "Germany", tz: "Europe/Berlin" },
+    label: "SF / Berlin",
+    a: { name: "San Francisco", tz: "America/Los_Angeles" },
+    b: { name: "Berlin", tz: "Europe/Berlin" },
   },
 ];
 
-function Reveal({
-  children,
-  className,
-  delay = 0,
-}: {
-  children: React.ReactNode;
-  className?: string;
-  delay?: number;
-}) {
+function Eyebrow({ num, label }: { num: string; label: string }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.18 }}
-      transition={{ duration: 0.52, delay, ease: "easeOut" }}
-      className={className}
-    >
-      {children}
-    </motion.div>
+    <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+      <span className="font-mono text-espresso">{num}</span>
+      <span className="h-[1px] w-6 bg-sand" />
+      <span>{label}</span>
+    </div>
   );
 }
 
-/* SECTION 2: Interactive Connection Story */
+/* ---------------------------------------------------
+ * 01 — TWO CITIES, ONE CONNECTION
+ * --------------------------------------------------- */
 export function ConnectionStorySection() {
   const [presetId, setPresetId] = useState(CITY_PRESETS[0].id);
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
     setNow(new Date());
-    const interval = window.setInterval(() => setNow(new Date()), 30000);
-    return () => window.clearInterval(interval);
+    const id = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(id);
   }, []);
 
   const preset = CITY_PRESETS.find((p) => p.id === presetId) ?? CITY_PRESETS[0];
 
   return (
-    <section className="py-16 sm:py-24 border-t border-border-warm/70 bg-white/55">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center max-w-2xl mx-auto space-y-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-            Across any time zone
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-medium tracking-[-0.02em] text-plum">
-            Two cities. One shared experience.
-          </h2>
-          <p className="text-sm sm:text-base text-muted leading-relaxed">
-            Pick an example pair to see how NEARLI brings two different clocks into one calm, shared room. Times are computed live from your device clock using standard IANA time zones.
-          </p>
-        </Reveal>
-
-        <div className="mt-7 flex flex-wrap justify-center gap-2">
-          {CITY_PRESETS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setPresetId(item.id)}
-              className={cn(
-                "rounded-full px-4 py-2 text-xs font-semibold transition-all border",
-                presetId === item.id
-                  ? "bg-plum text-ivory border-plum shadow-sm"
-                  : "bg-white text-muted border-border-warm hover:border-plum/30 hover:text-plum"
-              )}
+    <section className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-warm-ivory">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-end mb-14">
+          <div className="lg:col-span-7 space-y-4">
+            <Eyebrow num="01" label="Connection" />
+            <motion.h2
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.4 }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.035em] leading-[1.02] text-espresso"
             >
-              {item.label}
-            </button>
-          ))}
+              Two cities. One room.
+            </motion.h2>
+          </div>
+
+          <div className="lg:col-span-5 flex flex-wrap gap-2 lg:justify-end">
+            {CITY_PRESETS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setPresetId(item.id)}
+                className={cn(
+                  "rounded-full px-4 py-2 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors border",
+                  presetId === item.id
+                    ? "bg-espresso text-warm-ivory border-espresso"
+                    : "bg-transparent text-muted-brown border-sand hover:border-espresso hover:text-espresso"
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <Reveal delay={0.08} className="mt-10">
-          <div className="relative rounded-[32px] border border-border-warm bg-ivory p-6 sm:p-10 shadow-editorial overflow-hidden bg-warm-dots">
-            <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-11">
-              {/* City A */}
-              <div className="md:col-span-4 rounded-2xl border border-border-warm bg-white p-5 sm:p-6 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-blush px-2.5 py-1 text-[11px] font-semibold text-plum">
-                    <span className="h-2 w-2 rounded-full bg-coral-deep" />
-                    {preset.cityA.country}
-                  </span>
-                  <Clock className="h-4 w-4 text-muted" />
-                </div>
-                <p className="mt-4 font-display text-2xl font-medium text-plum">
-                  {preset.cityA.name}
-                </p>
-                <p className="mt-1 text-2xl font-semibold tracking-tight text-coral-deep tabular-nums">
-                  {now ? formatTimeInZone(preset.cityA.tz, now) : "—"}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {now ? getDayPeriodInZone(preset.cityA.tz, now) : "Calculating local time"}
-                </p>
-              </div>
+        {/* Hairline 12-column connection composition */}
+        <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-8 border-t border-b border-sand/70 py-12 sm:py-16">
+          <motion.div
+            initial={{ opacity: 0, x: -18 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.6 }}
+            className="md:col-span-4 space-y-1"
+          >
+            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-brown">
+              {now ? getDayPeriodInZone(preset.a.tz, now) : "Local time"}
+            </p>
+            <p className="font-display text-3xl sm:text-4xl font-semibold text-espresso">
+              {preset.a.name}
+            </p>
+            <p className="font-display text-4xl sm:text-5xl font-normal text-taupe tabular-nums pt-2">
+              {now ? formatTimeInZone(preset.a.tz, now) : "—"}
+            </p>
+          </motion.div>
 
-              {/* Animated Connection Bridge */}
-              <div className="md:col-span-3 flex flex-col items-center justify-center py-2">
-                <div className="relative w-full max-w-[200px] flex items-center justify-center">
-                  <svg
-                    viewBox="0 0 200 60"
-                    fill="none"
-                    className="w-full h-14 overflow-visible"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M 10 42 C 60 2, 140 2, 190 42"
-                      stroke="#E06E64"
-                      strokeWidth="2.2"
-                      strokeDasharray="6 6"
-                      className="animate-dash-flow"
-                    />
-                    <circle cx="10" cy="42" r="5" fill="#F28B82" />
-                    <circle cx="190" cy="42" r="5" fill="#9F87DF" />
-                  </svg>
-                  <span className="absolute -top-1 inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-white px-3 py-1 text-[11px] font-semibold text-plum shadow-sm">
-                    <Sparkles className="h-3 w-3 text-coral-deep" />
-                    Shared Room
-                  </span>
-                </div>
-                <p className="mt-1 text-center text-[11px] font-medium text-muted">
-                  One private link bridges both screens
-                </p>
-              </div>
-
-              {/* City B */}
-              <div className="md:col-span-4 rounded-2xl border border-border-warm bg-white p-5 sm:p-6 shadow-xs">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender/45 px-2.5 py-1 text-[11px] font-semibold text-plum">
-                    <span className="h-2 w-2 rounded-full bg-lavender-deep" />
-                    {preset.cityB.country}
-                  </span>
-                  <Globe className="h-4 w-4 text-muted" />
-                </div>
-                <p className="mt-4 font-display text-2xl font-medium text-plum">
-                  {preset.cityB.name}
-                </p>
-                <p className="mt-1 text-2xl font-semibold tracking-tight text-plum tabular-nums">
-                  {now ? formatTimeInZone(preset.cityB.tz, now) : "—"}
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {now ? getDayPeriodInZone(preset.cityB.tz, now) : "Calculating local time"}
-                </p>
-              </div>
-            </div>
+          {/* Self-drawing SVG path */}
+          <div className="md:col-span-4 flex flex-col items-center">
+            <svg
+              viewBox="0 0 320 90"
+              fill="none"
+              className="w-full max-w-[300px] h-20 overflow-visible"
+              aria-hidden="true"
+            >
+              <motion.path
+                key={presetId}
+                d="M 12 68 C 95 6, 225 6, 308 68"
+                stroke="#302823"
+                strokeWidth="1.25"
+                strokeDasharray="4 6"
+                initial={{ pathLength: 0, opacity: 0.3 }}
+                whileInView={{ pathLength: 1, opacity: 1 }}
+                viewport={{ once: true, amount: 0.3 }}
+                transition={{ duration: 1.35, ease: "easeInOut" }}
+              />
+              <circle cx="12" cy="68" r="5" fill="#D8AAA5" />
+              <circle cx="308" cy="68" r="5" fill="#302823" />
+              <circle cx="160" cy="21" r="3" fill="#AA9788" />
+            </svg>
+            <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+              Live IANA clocks · Shared link
+            </span>
           </div>
-        </Reveal>
+
+          <motion.div
+            initial={{ opacity: 0, x: 18 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.3 }}
+            transition={{ duration: 0.6 }}
+            className="md:col-span-4 space-y-1 md:text-right"
+          >
+            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-brown">
+              {now ? getDayPeriodInZone(preset.b.tz, now) : "Local time"}
+            </p>
+            <p className="font-display text-3xl sm:text-4xl font-semibold text-espresso">
+              {preset.b.name}
+            </p>
+            <p className="font-display text-4xl sm:text-5xl font-normal text-taupe tabular-nums pt-2">
+              {now ? formatTimeInZone(preset.b.tz, now) : "—"}
+            </p>
+          </motion.div>
+        </div>
       </div>
     </section>
   );
 }
 
-/* SECTION 3: Explore What You Can Do */
-export function ExploreCategoriesSection() {
-  const icons = [Gamepad2, MessageSquareHeart, Camera, CalendarHeart, Users];
+/* ---------------------------------------------------
+ * 02 — PLAY TOGETHER (Editorial Asymmetrical Grid)
+ * --------------------------------------------------- */
+const TONE_BG = [
+  "bg-soft-nude/85",
+  "bg-pure-white",
+  "bg-soft-lavender/45",
+  "bg-dusty-rose/35",
+  "bg-espresso text-warm-ivory",
+  "bg-pure-white",
+  "bg-soft-nude/60",
+  "bg-sand/45",
+];
+
+export function PopularGamesSection() {
+  const playable = GAMES_CATALOG.filter((g) => g.playable);
 
   return (
-    <section className="py-16 sm:py-24">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-              Explore NEARLI
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-              Everything you need for meaningful time together.
-            </h2>
+    <section id="games" className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-warm-ivory">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-end mb-14">
+          <div className="lg:col-span-7 space-y-4">
+            <Eyebrow num="02" label="Play Together" />
+            <motion.h2
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.4 }}
+              transition={{ duration: 0.6 }}
+              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.035em] leading-[1.02] text-espresso"
+            >
+              Eight games. Zero lobbies.
+            </motion.h2>
           </div>
-          <Link
-            href="/explore"
-            className="group inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-plum hover:text-coral-deep transition-colors"
-          >
-            <span>Browse all activities</span>
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-          </Link>
-        </Reveal>
+          <div className="lg:col-span-5 flex lg:justify-end">
+            <Link
+              href="/explore"
+              className="group inline-flex items-center gap-2 border-b border-espresso pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso transition hover:text-muted-brown hover:border-muted-brown"
+            >
+              <span>All 10 titles</span>
+              <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </Link>
+          </div>
+        </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-          {EXPLORE_CATEGORIES.map((cat, idx) => {
-            const Icon = icons[idx] ?? Compass;
+        {/* Asymmetrical Editorial Grid with alternating directional reveals */}
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-12">
+          {playable.map((game, idx) => {
+            const isDark = idx === 4;
+            const colSpan =
+              idx === 0 || idx === 4
+                ? "lg:col-span-6"
+                : "lg:col-span-3";
+            const enterOffset =
+              idx % 3 === 0
+                ? { x: -20, y: 12 }
+                : idx % 3 === 1
+                  ? { x: 0, y: 24 }
+                  : { x: 20, y: 12 };
+
             return (
-              <Reveal key={cat.id} delay={idx * 0.05}>
+              <motion.div
+                key={game.slug}
+                initial={{ opacity: 0, ...enterOffset }}
+                whileInView={{ opacity: 1, x: 0, y: 0 }}
+                viewport={{ once: true, amount: 0.2 }}
+                transition={{
+                  duration: 0.6,
+                  delay: Math.min(idx * 0.05, 0.25),
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className={colSpan}
+              >
                 <Link
-                  href={cat.href}
+                  href={`/games/${game.slug}`}
                   className={cn(
-                    "group flex h-full flex-col justify-between rounded-[24px] border border-border-warm bg-gradient-to-br p-5 transition-all duration-300 hover:-translate-y-1 hover:border-plum/25 hover:shadow-editorial",
-                    cat.accent
+                    "group relative flex h-full min-h-[240px] flex-col justify-between border border-sand/70 p-6 sm:p-7 transition-all duration-300 hover:-translate-y-1 hover:border-espresso/45 hover:shadow-editorial overflow-hidden",
+                    TONE_BG[idx % TONE_BG.length]
                   )}
                 >
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/90 text-plum shadow-xs transition-transform duration-300 group-hover:scale-105 group-hover:bg-plum group-hover:text-ivory">
-                        <Icon className="h-5 w-5" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-plum/65">
-                        {cat.tag}
-                      </span>
-                    </div>
-                    <h3 className="mt-5 font-display text-xl font-medium text-plum">
-                      {cat.title}
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-muted">
-                      {cat.description}
-                    </p>
-                  </div>
-                  <div className="mt-5 flex items-center justify-between border-t border-plum/10 pt-3">
-                    <span className="text-[11px] font-medium text-plum/75">
-                      {cat.countLabel}
+                  <div className="flex items-start justify-between">
+                    <span
+                      className={cn(
+                        "font-mono text-[11px] tracking-[0.14em]",
+                        isDark ? "text-warm-ivory/50" : "text-muted-brown"
+                      )}
+                    >
+                      0{idx + 1}
                     </span>
-                    <ArrowRight className="h-3.5 w-3.5 text-plum transition-transform duration-200 group-hover:translate-x-1" />
+                    <span
+                      className={cn(
+                        "text-[10px] font-medium uppercase tracking-[0.16em]",
+                        isDark ? "text-warm-ivory/60" : "text-muted-brown"
+                      )}
+                    >
+                      {game.duration}
+                    </span>
+                  </div>
+
+                  <div className="my-6 flex items-center justify-center">
+                    <span className="text-5xl transition-transform duration-500 ease-out group-hover:scale-115 group-hover:-rotate-3">
+                      {game.emoji}
+                    </span>
+                  </div>
+
+                  <div className="flex items-end justify-between gap-3 pt-4 border-t border-current/12">
+                    <div>
+                      <h3
+                        className={cn(
+                          "font-display text-xl font-semibold tracking-[-0.02em] transition-transform duration-300 group-hover:translate-x-0.5",
+                          isDark ? "text-warm-ivory" : "text-espresso"
+                        )}
+                      >
+                        {game.title}
+                      </h3>
+                      <p
+                        className={cn(
+                          "mt-0.5 text-[11px] uppercase tracking-[0.14em]",
+                          isDark ? "text-warm-ivory/55" : "text-muted-brown"
+                        )}
+                      >
+                        {game.category}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all duration-300",
+                        isDark
+                          ? "border-warm-ivory/25 text-warm-ivory group-hover:bg-warm-ivory group-hover:text-espresso"
+                          : "border-espresso/20 text-espresso group-hover:bg-espresso group-hover:text-warm-ivory"
+                      )}
+                    >
+                      <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </span>
                   </div>
                 </Link>
-              </Reveal>
+              </motion.div>
             );
           })}
         </div>
@@ -273,178 +310,283 @@ export function ExploreCategoriesSection() {
   );
 }
 
-/* SECTION 4: Popular Games */
-export function PopularGamesSection() {
-  const accentMap = {
-    coral: "from-coral/25 to-blush/50",
-    lavender: "from-lavender/40 to-ivory",
-    plum: "from-plum/12 to-lavender/20",
-    blush: "from-blush to-ivory-deep",
-    midnight: "from-midnight/12 to-lavender/25",
-  };
-
+/* ---------------------------------------------------
+ * 03 — VIRTUAL DATES (Signature Spinning Wheel)
+ * --------------------------------------------------- */
+export function VirtualDatesSection() {
   return (
-    <section id="games" className="py-16 sm:py-24 bg-white/60 border-y border-border-warm/70">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-2xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-              Popular games
+    <section
+      id="date-wheel"
+      className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-soft-nude/40"
+    >
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-12">
+          <div className="lg:col-span-5 space-y-6">
+            <Eyebrow num="03" label="Virtual Dates" />
+            <motion.h2
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.4 }}
+              transition={{ duration: 0.6 }}
+              className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.035em] leading-[1.03] text-espresso"
+            >
+              Let chance plan tonight.
+            </motion.h2>
+            <p className="text-base text-muted-brown max-w-sm leading-relaxed">
+              Spin for an instant date idea — from movie nights to deep conversations.
             </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-              Playful duels &amp; cozy classics built for two.
-            </h2>
-            <p className="text-sm sm:text-base text-muted">
-              8 games are live and playable right now in your browser. Two upcoming titles are previewed as part of our next expansion.
-            </p>
+
+            <div className="pt-4 border-t border-sand/80 grid grid-cols-2 gap-y-2.5 gap-x-4 text-xs font-medium text-espresso/85">
+              {[
+                "Movie Night",
+                "Ask Each Other",
+                "Play a Game",
+                "Virtual Dinner",
+                "Random Challenge",
+                "Memory Time",
+                "Deep Conversation",
+                "Surprise Activity",
+              ].map((item) => (
+                <span key={item} className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-dusty-rose" />
+                  {item}
+                </span>
+              ))}
+            </div>
+
+            <div className="pt-2">
+              <Link
+                href="/virtual-dates"
+                className="group inline-flex items-center gap-2 border-b border-espresso pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso"
+              >
+                <span>Open Date Studio</span>
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </Link>
+            </div>
           </div>
-          <Link
-            href="/explore"
-            className="inline-flex w-fit items-center gap-2 rounded-full border border-border-warm bg-white px-5 py-2.5 text-sm font-semibold text-plum transition hover:border-plum/30 hover:bg-blush/40"
-          >
-            <span>Filter all games</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </Reveal>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
-          {GAMES_CATALOG.map((game, idx) => (
-            <Reveal key={game.slug} delay={Math.min(idx * 0.04, 0.25)}>
-              <div className="group flex h-full flex-col overflow-hidden rounded-[24px] border border-border-warm bg-white transition-all duration-300 hover:-translate-y-1 hover:shadow-editorial">
-                <div
-                  className={cn(
-                    "relative flex h-32 items-center justify-center bg-gradient-to-br overflow-hidden",
-                    accentMap[game.accent]
-                  )}
-                >
-                  <span className="text-4xl transition-transform duration-300 group-hover:scale-110">
-                    {game.emoji}
-                  </span>
-                  <span className="absolute top-3 left-3 rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-semibold text-plum shadow-xs">
-                    {game.category}
-                  </span>
-                  {!game.playable && (
-                    <span className="absolute bottom-2.5 right-2.5 rounded-full bg-midnight/80 px-2.5 py-0.5 text-[10px] font-semibold text-ivory">
-                      Coming soon
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-1 flex-col p-4">
-                  <h3 className="font-display text-lg font-medium text-plum">
-                    {game.title}
-                  </h3>
-                  <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">
-                    {game.shortDescription}
-                  </p>
-                  <div className="mt-4 flex items-center justify-between text-[11px] font-medium text-muted">
-                    <span>{game.players}</span>
-                    <span>{game.duration}</span>
-                  </div>
-                  <div className="mt-3 pt-3 border-t border-border-warm/80">
-                    {game.playable ? (
-                      <Link
-                        href={`/games/${game.slug}`}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-plum py-2 text-xs font-semibold text-ivory transition hover:bg-midnight"
-                      >
-                        <span>Play Now</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    ) : (
-                      <Link
-                        href="/explore"
-                        className="inline-flex w-full items-center justify-center rounded-full border border-border-warm bg-ivory py-2 text-xs font-semibold text-muted transition hover:text-plum"
-                      >
-                        Preview Roadmap
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </Reveal>
-          ))}
+          <div className="lg:col-span-7 flex justify-center">
+            <SwissDateWheel />
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-/* SECTION 5: Virtual Date Experiences */
-export function VirtualDatesSection() {
-  const experiences = [
-    { icon: Sparkles, title: "Spin the Date Wheel", desc: "Cozy, playful, or deep date ideas with one spin.", href: "/virtual-dates#date-wheel" },
-    { icon: MessageSquareHeart, title: "Truth or Dare", desc: "Video-call friendly prompts with tone selectors.", href: "/games/truth-or-dare" },
-    { icon: Heart, title: "Would You Rather", desc: "Compare instincts and laugh at surprises.", href: "/games/would-you-rather" },
-    { icon: BookOpen, title: "Romantic Questions", desc: "Dual-reveal Question of the Day prompts.", href: "/virtual-dates#question-of-the-day" },
-    { icon: Film, title: "Movie Night Planner", desc: "Pick a vibe, snacks, and post-film rating ritual.", href: "/virtual-date-ideas" },
-    { icon: Music, title: "Shared Playlist Ideas", desc: "Trade 5 songs that feel like the other person.", href: "/virtual-dates" },
+/* ---------------------------------------------------
+ * 04 — SHARED MEMORIES (Parallax Collage)
+ * --------------------------------------------------- */
+export function SharedMemoriesSection() {
+  const ref = useRef<HTMLElement | null>(null);
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start end", "end start"],
+  });
+
+  const colAY = useTransform(scrollYProgress, [0, 1], [32, -28]);
+  const colBY = useTransform(scrollYProgress, [0, 1], [-18, 30]);
+
+  const items = [
+    { icon: Camera, title: "Photobooth", meta: "Camera & frames", href: "/memories#photobooth", bg: "bg-pure-white" },
+    { icon: BookOpen, title: "Scrapbook", meta: "Notes & photos", href: "/memories#scrapbook", bg: "bg-soft-nude" },
+    { icon: Calendar, title: "Countdown", meta: "Next reunion", href: "/memories#countdown", bg: "bg-soft-lavender/50" },
+    { icon: Mail, title: "Open When", meta: "Sealed letters", href: "/memories#letters", bg: "bg-dusty-rose/40" },
   ];
 
   return (
-    <section className="py-16 sm:py-24">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="relative overflow-hidden rounded-[36px] bg-plum text-ivory p-7 sm:p-12 lg:p-14 shadow-float">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-coral/20 blur-[80px]"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -left-24 -bottom-24 h-80 w-80 rounded-full bg-lavender/20 blur-[80px]"
-          />
+    <section
+      ref={ref}
+      className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-warm-ivory overflow-hidden"
+    >
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 gap-14 lg:grid-cols-12 items-center">
+          <div className="lg:col-span-5 space-y-5">
+            <Eyebrow num="04" label="Memories" />
+            <motion.h2
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.4 }}
+              transition={{ duration: 0.6 }}
+              className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.035em] leading-[1.03] text-espresso"
+            >
+              Keep what matters.
+            </motion.h2>
+            <p className="text-base text-muted-brown max-w-sm leading-relaxed">
+              Snapshots, notes, reunion countdowns, and sealed letters — saved privately on your device.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/memories"
+                className="group inline-flex items-center gap-2 rounded-full bg-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-warm-ivory transition hover:bg-espresso/88"
+              >
+                <span>Open Studio</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </div>
 
-          <div className="relative grid grid-cols-1 gap-10 lg:grid-cols-12 items-center">
-            <Reveal className="lg:col-span-5 space-y-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral">
-                Virtual Date Experiences
-              </p>
-              <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.6rem] leading-[1.1] font-medium text-ivory">
-                Make an ordinary night feel special.
-              </h2>
-              <p className="text-sm sm:text-base leading-relaxed text-ivory/75">
-                Instead of spending twenty minutes asking &ldquo;what should we do tonight?&rdquo;, step into a curated date experience designed to spark warmth and curiosity.
-              </p>
-              <div className="pt-2 flex flex-wrap gap-3">
-                <Link
-                  href="/virtual-dates"
-                  className="inline-flex items-center gap-2 rounded-full bg-coral px-6 py-3 text-sm font-semibold text-midnight transition hover:bg-ivory"
-                >
-                  <span>Spin the Date Wheel</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  href="/virtual-date-ideas"
-                  className="inline-flex items-center gap-2 rounded-full border border-ivory/25 px-5 py-3 text-sm font-semibold text-ivory transition hover:bg-ivory/10"
-                >
-                  <span>Read Date Guide</span>
-                </Link>
-              </div>
-            </Reveal>
-
-            <div className="lg:col-span-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {experiences.map((exp, i) => {
-                const Icon = exp.icon;
+          {/* Parallax Editorial Collage */}
+          <div className="lg:col-span-7 grid grid-cols-2 gap-5 sm:gap-7">
+            <motion.div style={{ y: colAY }} className="space-y-5 sm:space-y-7 pt-6">
+              {items.slice(0, 2).map((item) => {
+                const Icon = item.icon;
                 return (
-                  <Reveal key={exp.title} delay={i * 0.04}>
-                    <Link
-                      href={exp.href}
-                      className="group flex h-full items-start gap-3.5 rounded-2xl border border-ivory/12 bg-ivory/8 p-4 backdrop-blur-xs transition hover:border-coral/45 hover:bg-ivory/12"
-                    >
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ivory/12 text-coral transition group-hover:bg-coral group-hover:text-midnight">
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <div>
-                        <h3 className="font-sans text-sm font-semibold text-ivory">
-                          {exp.title}
-                        </h3>
-                        <p className="mt-1 text-xs leading-relaxed text-ivory/68">
-                          {exp.desc}
-                        </p>
-                      </div>
-                    </Link>
-                  </Reveal>
+                  <Link
+                    key={item.title}
+                    href={item.href}
+                    className={cn(
+                      "group block border border-sand p-6 sm:p-8 aspect-[4/5] flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-editorial",
+                      item.bg
+                    )}
+                  >
+                    <Icon className="h-6 w-6 text-espresso/80 transition-transform duration-300 group-hover:scale-110" />
+                    <div>
+                      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-brown">
+                        {item.meta}
+                      </p>
+                      <h3 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-espresso">
+                        {item.title}
+                      </h3>
+                    </div>
+                  </Link>
                 );
               })}
+            </motion.div>
+
+            <motion.div style={{ y: colBY }} className="space-y-5 sm:space-y-7">
+              {items.slice(2, 4).map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.title}
+                    href={item.href}
+                    className={cn(
+                      "group block border border-sand p-6 sm:p-8 aspect-[4/5] flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-editorial",
+                      item.bg
+                    )}
+                  >
+                    <Icon className="h-6 w-6 text-espresso/80 transition-transform duration-300 group-hover:scale-110" />
+                    <div>
+                      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-brown">
+                        {item.meta}
+                      </p>
+                      <h3 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-espresso">
+                        {item.title}
+                      </h3>
+                    </div>
+                  </Link>
+                );
+              })}
+            </motion.div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------
+ * 05 — DRAW TOGETHER (Animated SVG Brush Strokes)
+ * --------------------------------------------------- */
+export function DrawTogetherShowcase() {
+  return (
+    <section className="py-20 sm:py-28 border-b border-sand/60 bg-pure-white">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+          <div className="lg:col-span-7 order-2 lg:order-1">
+            <div className="relative border border-sand bg-warm-ivory p-6 sm:p-10 aspect-[16/9] flex items-center justify-center overflow-hidden">
+              <span className="absolute top-4 left-4 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-brown">
+                Live sketch preview
+              </span>
+              <svg
+                viewBox="0 0 600 260"
+                fill="none"
+                className="w-full h-full max-w-xl"
+                aria-label="Animated continuous line sketch showing two linked silhouettes and an arc"
+              >
+                {/* Continuous expressive stroke 1 */}
+                <motion.path
+                  d="M 80 190 C 120 90, 210 70, 250 140 C 280 190, 340 60, 410 110 C 460 145, 500 120, 525 85"
+                  stroke="#302823"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  initial={{ pathLength: 0 }}
+                  whileInView={{ pathLength: 1 }}
+                  viewport={{ once: true, amount: 0.4 }}
+                  transition={{ duration: 1.8, ease: "easeInOut" }}
+                />
+                {/* Dusty rose accent stroke */}
+                <motion.path
+                  d="M 150 205 Q 300 40 455 188"
+                  stroke="#D8AAA5"
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  initial={{ pathLength: 0 }}
+                  whileInView={{ pathLength: 1 }}
+                  viewport={{ once: true, amount: 0.4 }}
+                  transition={{ duration: 1.5, delay: 0.5, ease: "easeInOut" }}
+                />
+                {/* Soft lavender circle flourish */}
+                <motion.circle
+                  cx="300"
+                  cy="92"
+                  r="22"
+                  stroke="#AA9788"
+                  strokeWidth="1.6"
+                  strokeDasharray="3 5"
+                  initial={{ pathLength: 0, opacity: 0 }}
+                  whileInView={{ pathLength: 1, opacity: 1 }}
+                  viewport={{ once: true, amount: 0.4 }}
+                  transition={{ duration: 1.1, delay: 0.9 }}
+                />
+                <motion.circle
+                  cx="80"
+                  cy="190"
+                  r="5"
+                  fill="#302823"
+                  initial={{ scale: 0 }}
+                  whileInView={{ scale: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: 0.1 }}
+                />
+                <motion.circle
+                  cx="525"
+                  cy="85"
+                  r="5"
+                  fill="#D8AAA5"
+                  initial={{ scale: 0 }}
+                  whileInView={{ scale: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: 1.75 }}
+                />
+              </svg>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 order-1 lg:order-2 space-y-5">
+            <Eyebrow num="05" label="Draw Together" />
+            <motion.h2
+              initial={{ opacity: 0, y: 18 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.4 }}
+              transition={{ duration: 0.6 }}
+              className="font-display text-4xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.03] text-espresso"
+            >
+              Sketch something silly.
+            </motion.h2>
+            <p className="text-base text-muted-brown max-w-sm leading-relaxed">
+              Curated colors, smooth brushes, instant PNG save.
+            </p>
+            <div className="pt-2">
+              <Link
+                href="/memories#draw"
+                className="group inline-flex items-center gap-2 border-b border-espresso pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso"
+              >
+                <PenTool className="h-3.5 w-3.5" />
+                <span>Open Canvas</span>
+                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+              </Link>
             </div>
           </div>
         </div>
@@ -453,455 +595,277 @@ export function VirtualDatesSection() {
   );
 }
 
-/* SECTION 6: Shared Memories */
-export function SharedMemoriesSection() {
-  const tools = [
-    {
-      icon: Camera,
-      title: "Shared Photobooth",
-      desc: "Browser camera with warm filters, editorial frames, 3-second countdown, and instant download.",
-      href: "/memories#photobooth",
-      status: "Interactive",
-    },
-    {
-      icon: Palette,
-      title: "Draw Together",
-      desc: "Expressive sketch canvas with brush sizes, curated colors, eraser, and PNG export.",
-      href: "/memories#draw",
-      status: "Interactive",
-    },
-    {
-      icon: BookOpen,
-      title: "Digital Scrapbook",
-      desc: "Save favorite quotes, captions, and snapshots into a keepsake board on your device.",
-      href: "/memories#scrapbook",
-      status: "Interactive",
-    },
-    {
-      icon: CalendarHeart,
-      title: "Meeting Countdown",
-      desc: "Set your next reunion date and watch the days, hours, and minutes count down.",
-      href: "/memories#countdown",
-      status: "Interactive",
-    },
-    {
-      icon: Mail,
-      title: "Open When Letters",
-      desc: "Write heartfelt notes sealed behind a future date or personal milestone.",
-      href: "/memories#letters",
-      status: "Interactive",
-    },
-    {
-      icon: MapPin,
-      title: "Shared Map & Dream Home",
-      desc: "Pin meaningful cities and sketch your future space together — coming in our next chapter.",
-      href: "/memories",
-      status: "Preview",
-    },
-  ];
-
-  return (
-    <section className="py-16 sm:py-24 bg-blush-soft/75 border-y border-border-warm/70">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-              Shared Memories
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-              Keep the moments that feel like yours.
-            </h2>
-          </div>
-          <Link
-            href="/memories"
-            className="inline-flex w-fit items-center gap-2 rounded-full bg-plum px-5 py-2.5 text-sm font-semibold text-ivory transition hover:bg-midnight"
-          >
-            <span>Open Memories Studio</span>
-            <ArrowRight className="h-4 w-4" />
-          </Link>
-        </Reveal>
-
-        <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {tools.map((tool, i) => {
-            const Icon = tool.icon;
-            return (
-              <Reveal key={tool.title} delay={i * 0.05}>
-                <Link
-                  href={tool.href}
-                  className="group flex h-full flex-col rounded-[24px] border border-border-warm bg-white p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-editorial"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-blush/80 text-plum transition-colors group-hover:bg-plum group-hover:text-ivory">
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <span className="rounded-full bg-ivory-deep px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
-                      {tool.status}
-                    </span>
-                  </div>
-                  <h3 className="mt-5 font-display text-xl font-medium text-plum">
-                    {tool.title}
-                  </h3>
-                  <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">
-                    {tool.desc}
-                  </p>
-                  <span className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-plum group-hover:text-coral-deep">
-                    <span>Open tool</span>
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-                  </span>
-                </Link>
-              </Reveal>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* SECTION 7: How NEARLI Works */
-export function HowItWorksSection() {
-  const steps = [
-    {
-      num: "01",
-      title: "Create your room",
-      body: "Pick Couple Mode or Friends Mode and create a private two-person space with zero account friction.",
-      icon: HomeIcon,
-    },
-    {
-      num: "02",
-      title: "Invite your favourite person",
-      body: "Send your secure random invitation link through WhatsApp, iMessage, or wherever you already talk.",
-      icon: Link2,
-    },
-    {
-      num: "03",
-      title: "Choose an activity and enjoy",
-      body: "Play games, spin the date wheel, sketch on canvas, or save a keepsake snapshot together.",
-      icon: Sparkles,
-    },
-  ];
-
-  return (
-    <section className="py-16 sm:py-24">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center max-w-2xl mx-auto space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-            Simple by design
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-            How NEARLI works
-          </h2>
-        </Reveal>
-
-        <div className="relative mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {/* Desktop connecting line */}
-          <div
-            aria-hidden="true"
-            className="hidden md:block absolute top-11 left-[16%] right-[16%] border-t-2 border-dashed border-coral/35"
-          />
-
-          {steps.map((step, idx) => {
-            const Icon = step.icon;
-            return (
-              <Reveal key={step.num} delay={idx * 0.08} className="relative">
-                <div className="flex h-full flex-col items-center text-center rounded-[28px] border border-border-warm bg-white p-7 shadow-xs">
-                  <div className="relative z-10 flex h-14 w-14 items-center justify-center rounded-2xl bg-plum text-ivory shadow-md">
-                    <Icon className="h-6 w-6 text-coral" />
-                  </div>
-                  <span className="mt-4 font-mono text-xs font-semibold tracking-[0.18em] text-coral-deep">
-                    {step.num}
-                  </span>
-                  <h3 className="mt-2 font-display text-xl font-medium text-plum">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-relaxed text-muted">
-                    {step.body}
-                  </p>
-                </div>
-              </Reveal>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* SECTION 8: Couple Mode vs Friends Mode */
+/* ---------------------------------------------------
+ * 06 — COUPLE MODE VS FRIENDS MODE
+ * --------------------------------------------------- */
 export function ModesComparisonSection() {
   return (
-    <section className="py-16 sm:py-24 bg-white/60 border-y border-border-warm/70">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center max-w-2xl mx-auto space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-            Two distinct experiences
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-            Built for love. Just as great for friendship.
+    <section className="py-20 sm:py-28 border-b border-sand/60 bg-warm-ivory">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12 space-y-12">
+        <div className="flex flex-col gap-3">
+          <Eyebrow num="06" label="Two Modes" />
+          <h2 className="font-display text-4xl sm:text-5xl font-semibold tracking-[-0.035em] text-espresso">
+            Love or friendship.
           </h2>
-        </Reveal>
+        </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Couple Mode */}
-          <Reveal>
-            <div className="flex h-full flex-col justify-between rounded-[32px] border border-coral/25 bg-gradient-to-br from-blush/80 via-white to-ivory p-7 sm:p-9 shadow-editorial">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-coral/20 px-3 py-1 text-xs font-semibold text-plum">
-                  <Heart className="h-3.5 w-3.5 text-coral-deep" />
-                  Couple Mode
-                </span>
-                <h3 className="mt-4 font-display text-2xl sm:text-3xl font-medium text-plum">
-                  Warm rituals for partners across any distance.
-                </h3>
-                <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {[
-                    "Romantic question decks",
-                    "Spin the Date Wheel",
-                    "Shared memories scrapbook",
-                    "Couple challenges & dares",
-                    "Live meeting countdown",
-                    "Open When love letters",
-                  ].map((item) => (
-                    <li key={item} className="flex items-center gap-2.5 text-sm text-plum/85">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-coral/25 text-coral-deep">
-                        <Check className="h-3 w-3" />
-                      </span>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="mt-8">
-                <Link
-                  href="/start?mode=couple"
-                  className="inline-flex items-center gap-2 rounded-full bg-plum px-6 py-3 text-sm font-semibold text-ivory transition hover:bg-midnight"
-                >
-                  <span>Start Couple Mode</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <motion.div
+            initial={{ opacity: 0, x: -20 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.25 }}
+            transition={{ duration: 0.65 }}
+            className="group flex flex-col justify-between bg-soft-nude border border-sand p-8 sm:p-12 min-h-[380px] transition-colors hover:bg-dusty-rose/30"
+          >
+            <div className="space-y-4">
+              <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+                Couple Mode
+              </p>
+              <h3 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-espresso max-w-sm">
+                Warm rituals for two partners.
+              </h3>
+              <p className="text-sm text-muted-brown max-w-xs leading-relaxed">
+                Date wheel · Romantic decks · Countdowns · Open When letters
+              </p>
             </div>
-          </Reveal>
+            <div className="pt-8">
+              <Link
+                href="/start?mode=couple"
+                className="inline-flex items-center gap-2 rounded-full bg-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-warm-ivory transition group-hover:translate-x-1"
+              >
+                <span>Start Couple Mode</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </motion.div>
 
-          {/* Friends Mode */}
-          <Reveal delay={0.08}>
-            <div className="flex h-full flex-col justify-between rounded-[32px] border border-lavender/50 bg-gradient-to-br from-lavender/35 via-white to-ivory p-7 sm:p-9 shadow-editorial">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-lavender/45 px-3 py-1 text-xs font-semibold text-plum">
-                  <Users className="h-3.5 w-3.5 text-plum" />
-                  Friends Mode
-                </span>
-                <h3 className="mt-4 font-display text-2xl sm:text-3xl font-medium text-plum">
-                  Playful hangouts for best friends in different cities.
-                </h3>
-                <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {[
-                    "Competitive mini-games",
-                    "Funny dares & challenges",
-                    "Friendship question decks",
-                    "Shared drawing battles",
-                    "Daily check-in prompts",
-                    "Low-pressure hangout rooms",
-                  ].map((item) => (
-                    <li key={item} className="flex items-center gap-2.5 text-sm text-plum/85">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-lavender/55 text-plum">
-                        <Check className="h-3 w-3" />
-                      </span>
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="mt-8">
-                <Link
-                  href="/for-friends"
-                  className="inline-flex items-center gap-2 rounded-full bg-midnight px-6 py-3 text-sm font-semibold text-ivory transition hover:bg-plum"
-                >
-                  <span>Explore Friends Mode</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-              </div>
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.25 }}
+            transition={{ duration: 0.65 }}
+            className="group flex flex-col justify-between bg-soft-lavender/50 border border-sand p-8 sm:p-12 min-h-[380px] transition-colors hover:bg-soft-lavender/80"
+          >
+            <div className="space-y-4">
+              <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+                Friends Mode
+              </p>
+              <h3 className="font-display text-3xl sm:text-4xl font-semibold tracking-[-0.03em] text-espresso max-w-sm">
+                Sharp banter for best friends.
+              </h3>
+              <p className="text-sm text-muted-brown max-w-xs leading-relaxed">
+                Board games · Playful dares · Check-ins · Shared sketches
+              </p>
             </div>
-          </Reveal>
+            <div className="pt-8">
+              <Link
+                href="/for-friends"
+                className="inline-flex items-center gap-2 rounded-full border border-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-espresso transition group-hover:bg-espresso group-hover:text-warm-ivory"
+              >
+                <span>Explore Friends Mode</span>
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+          </motion.div>
         </div>
       </div>
     </section>
   );
 }
 
-/* SECTION 9 & 10: Why NEARLI + Privacy & Trust */
-export function WhyAndTrustSection() {
-  const pillars = [
-    { icon: Globe, title: "No distance limit", body: "Built for pairs down the street or across oceans." },
-    { icon: Sparkles, title: "Meaningful activities", body: "Games, creative tools, and questions designed to spark real laughter." },
-    { icon: Lock, title: "Private two-seat rooms", body: "Random invite tokens and strict server-side two-participant caps." },
-    { icon: Users, title: "Designed for two", body: "No public lobbies, no follower feeds, no strangers dropping in." },
-    { icon: Smartphone, title: "Mobile-first feel", body: "Smooth touch controls designed to run comfortably alongside video calls." },
-    { icon: Link2, title: "Effortless invites", body: "Share one link and enter the same space immediately." },
+/* ---------------------------------------------------
+ * 07 — HOW IT WORKS (Progressive Drawing Timeline)
+ * --------------------------------------------------- */
+export function HowItWorksSection() {
+  const steps = [
+    { num: "01", title: "Create a room", desc: "Pick Couple or Friends Mode. No sign-up." },
+    { num: "02", title: "Send the link", desc: "Strictly capped at two participants." },
+    { num: "03", title: "Make it yours", desc: "Play, spin, sketch, and save memories." },
   ];
 
   return (
-    <section className="py-16 sm:py-24">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-16">
-        <div>
-          <Reveal className="max-w-2xl space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-              Why NEARLI
-            </p>
-            <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-              A calmer alternative to crowded gaming portals.
-            </h2>
-          </Reveal>
+    <section className="py-20 sm:py-28 border-b border-sand/60 bg-pure-white">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12 space-y-14">
+        <div className="space-y-4">
+          <Eyebrow num="07" label="How It Works" />
+          <h2 className="font-display text-4xl sm:text-5xl font-semibold tracking-[-0.035em] text-espresso">
+            Three quiet steps.
+          </h2>
+        </div>
 
-          <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {pillars.map((p, idx) => {
-              const Icon = p.icon;
+        <div className="relative">
+          {/* Self-drawing horizontal hairline */}
+          <svg
+            viewBox="0 0 1200 12"
+            fill="none"
+            className="hidden md:block w-full h-3 mb-8"
+            aria-hidden="true"
+          >
+            <motion.line
+              x1="0"
+              y1="6"
+              x2="1200"
+              y2="6"
+              stroke="#302823"
+              strokeWidth="1.2"
+              initial={{ pathLength: 0 }}
+              whileInView={{ pathLength: 1 }}
+              viewport={{ once: true, amount: 0.5 }}
+              transition={{ duration: 1.2, ease: "easeInOut" }}
+            />
+          </svg>
+
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
+            {steps.map((s, idx) => (
+              <motion.div
+                key={s.num}
+                initial={{ opacity: 0, y: 18 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.4 }}
+                transition={{ duration: 0.55, delay: idx * 0.14 }}
+                className="space-y-3 border-t md:border-t-0 border-sand pt-6 md:pt-0"
+              >
+                <span className="font-mono text-xs tracking-[0.18em] text-taupe">
+                  {s.num}
+                </span>
+                <h3 className="font-display text-2xl sm:text-3xl font-semibold text-espresso">
+                  {s.title}
+                </h3>
+                <p className="text-sm text-muted-brown max-w-xs">{s.desc}</p>
+              </motion.div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------
+ * 08 — MINIMAL SWISS FAQ
+ * --------------------------------------------------- */
+export function FaqSection() {
+  const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const compactFaqs = FAQ_ITEMS.slice(0, 6);
+
+  return (
+    <section id="faq" className="py-20 sm:py-28 border-b border-sand/60 bg-warm-ivory">
+      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-4 space-y-4">
+            <Eyebrow num="08" label="FAQ" />
+            <h2 className="font-display text-4xl font-semibold tracking-[-0.035em] text-espresso">
+              Clear answers.
+            </h2>
+            <Link
+              href="/privacy"
+              className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-[0.14em] text-muted-brown hover:text-espresso border-b border-sand pb-1"
+            >
+              <span>Privacy Policy</span>
+              <ArrowUpRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          <div className="lg:col-span-8 divide-y divide-sand/80 border-t border-b border-sand/80">
+            {compactFaqs.map((item, idx) => {
+              const isOpen = openIdx === idx;
               return (
-                <Reveal key={p.title} delay={idx * 0.04}>
-                  <div className="h-full rounded-2xl border border-border-warm bg-white p-6">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-ivory-deep text-plum">
-                      <Icon className="h-5 w-5" />
+                <div key={item.question}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenIdx(isOpen ? null : idx)}
+                    className="flex w-full items-center justify-between gap-4 py-5 text-left transition-colors hover:text-muted-brown"
+                  >
+                    <span className="font-display text-lg sm:text-xl font-medium text-espresso">
+                      {item.question}
                     </span>
-                    <h3 className="mt-4 font-display text-lg font-medium text-plum">
-                      {p.title}
-                    </h3>
-                    <p className="mt-1.5 text-sm text-muted leading-relaxed">
-                      {p.body}
-                    </p>
-                  </div>
-                </Reveal>
+                    <span className="shrink-0 text-espresso">
+                      {isOpen ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    </span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {isOpen && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.24, ease: "easeOut" }}
+                        className="overflow-hidden"
+                      >
+                        <p className="pb-5 text-sm leading-relaxed text-muted-brown max-w-2xl">
+                          {item.answer}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
               );
             })}
           </div>
         </div>
-
-        {/* Section 10: Transparent Privacy & Trust */}
-        <Reveal>
-          <div className="rounded-[28px] border border-border-warm bg-ivory-deep/75 p-7 sm:p-10">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-              <div className="max-w-2xl space-y-3">
-                <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-plum">
-                  <ShieldCheck className="h-4 w-4 text-coral-deep" />
-                  <span>Privacy &amp; transparency</span>
-                </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-medium text-plum">
-                  Honest about how your rooms and photos are handled.
-                </h2>
-                <p className="text-sm leading-relaxed text-muted">
-                  Private rooms use cryptographically random invitation tokens and enforce a strict two-participant limit at the API level — any third visitor is rejected. Camera access for the Photobooth is requested only when you tap to start, and snapshots remain on your device unless you download them.
-                </p>
-              </div>
-              <div className="flex flex-col gap-2.5 shrink-0 sm:flex-row lg:flex-col">
-                <Link
-                  href="/privacy"
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-border-warm bg-white px-5 py-2.5 text-xs font-semibold text-plum transition hover:border-plum/30"
-                >
-                  Read Privacy Policy
-                </Link>
-                <span className="text-[11px] text-center lg:text-left text-muted max-w-[220px]">
-                  Note: Local preview uses browser storage &amp; ephemeral rooms. Connect Supabase for persistent cloud rooms.
-                </span>
-              </div>
-            </div>
-          </div>
-        </Reveal>
       </div>
     </section>
   );
 }
 
-/* SECTION 11: Accessible FAQ Accordion */
-export function FaqSection() {
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
-
-  return (
-    <section id="faq" className="py-16 sm:py-24 bg-white/60 border-t border-border-warm/70">
-      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        <Reveal className="text-center space-y-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-coral-deep">
-            Questions
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-plum">
-            Frequently asked questions
-          </h2>
-        </Reveal>
-
-        <div className="mt-10 divide-y divide-border-warm rounded-[24px] border border-border-warm bg-white overflow-hidden shadow-xs">
-          {FAQ_ITEMS.map((item, idx) => {
-            const isOpen = openIndex === idx;
-            return (
-              <div key={item.question}>
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenIndex(isOpen ? null : idx)}
-                  className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left transition-colors hover:bg-ivory/70"
-                >
-                  <span className="font-sans text-sm sm:text-base font-semibold text-plum">
-                    {item.question}
-                  </span>
-                  <ChevronDown
-                    className={cn(
-                      "h-4 w-4 shrink-0 text-muted transition-transform duration-200",
-                      isOpen && "rotate-180 text-plum"
-                    )}
-                  />
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.24, ease: "easeOut" }}
-                      className="overflow-hidden"
-                    >
-                      <p className="px-6 pb-5 text-sm leading-relaxed text-muted">
-                        {item.answer}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-/* SECTION 12: Final CTA */
+/* ---------------------------------------------------
+ * 09 — FINAL CTA (Converging Floating Labels)
+ * --------------------------------------------------- */
 export function FinalCtaSection() {
   return (
-    <section className="py-16 sm:py-24">
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        <Reveal>
-          <div className="relative overflow-hidden rounded-[36px] border border-border-warm bg-gradient-to-br from-blush via-ivory to-lavender/45 px-6 py-14 sm:px-12 sm:py-20 text-center shadow-editorial">
-            <Sparkles className="mx-auto h-6 w-6 text-coral-deep" />
-            <h2 className="mt-4 font-display text-3xl sm:text-5xl font-medium tracking-[-0.025em] text-plum">
-              Someone is waiting on the other side.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-sm sm:text-base text-muted leading-relaxed">
-              Send them a room. Make tonight a little more special.
-            </p>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Link
-                href="/start"
-                className="group inline-flex items-center justify-center gap-2 rounded-full bg-plum px-8 py-4 text-sm font-semibold text-ivory shadow-[0_18px_35px_-16px_rgba(53,35,63,0.7)] transition hover:-translate-y-0.5 hover:bg-midnight"
-              >
-                <span>Start Together</span>
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-              </Link>
-              <Link
-                href="/explore"
-                className="inline-flex items-center justify-center rounded-full border border-plum/15 bg-white/80 px-6 py-4 text-sm font-semibold text-plum transition hover:bg-white"
-              >
-                Browse Activities
-              </Link>
-            </div>
-          </div>
-        </Reveal>
+    <section className="relative overflow-hidden py-24 sm:py-36 bg-soft-nude/55">
+      {/* Subtle floating neutral pills around CTA */}
+      <motion.span
+        initial={{ opacity: 0, x: -40 }}
+        whileInView={{ opacity: 1, x: 0 }}
+        viewport={{ once: true, amount: 0.4 }}
+        transition={{ duration: 0.8 }}
+        className="hidden md:inline-block absolute top-14 left-[10%] border border-sand bg-pure-white px-4 py-2 text-[11px] uppercase tracking-[0.16em] text-muted-brown"
+      >
+        Games for two
+      </motion.span>
+      <motion.span
+        initial={{ opacity: 0, x: 40 }}
+        whileInView={{ opacity: 1, x: 0 }}
+        viewport={{ once: true, amount: 0.4 }}
+        transition={{ duration: 0.8 }}
+        className="hidden md:inline-block absolute bottom-14 right-[10%] border border-sand bg-soft-lavender/60 px-4 py-2 text-[11px] uppercase tracking-[0.16em] text-espresso"
+      >
+        Private rooms
+      </motion.span>
+
+      <div className="relative mx-auto max-w-4xl px-5 text-center space-y-7">
+        <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-muted-brown">
+          Begin tonight
+        </p>
+        <motion.h2
+          initial={{ opacity: 0, y: 20 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.4 }}
+          transition={{ duration: 0.7 }}
+          className="font-display text-5xl sm:text-6xl lg:text-7xl font-semibold tracking-[-0.04em] leading-[0.96] text-espresso"
+        >
+          Stay closer.
+        </motion.h2>
+        <p className="text-base text-muted-brown max-w-md mx-auto">
+          Send a link. Open a room. Keep the moment.
+        </p>
+        <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
+          <Link
+            href="/start"
+            className="group inline-flex items-center gap-2 rounded-full bg-espresso px-8 py-4 text-sm font-medium text-warm-ivory transition hover:-translate-y-0.5 hover:bg-espresso/90"
+          >
+            <span>Start Together</span>
+            <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          </Link>
+          <Link
+            href="/explore"
+            className="rounded-full border border-espresso/25 px-7 py-4 text-sm font-medium text-espresso transition hover:border-espresso hover:bg-pure-white/70"
+          >
+            Explore
+          </Link>
+        </div>
       </div>
     </section>
   );

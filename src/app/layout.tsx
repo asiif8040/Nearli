@@ -1,20 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Plus_Jakarta_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans, Inter } from "next/font/google";
 import { MotionConfig } from "framer-motion";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { getSiteUrl } from "@/lib/utils";
 
-const fraunces = Fraunces({
+const grotesk = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-fraunces",
+  variable: "--font-grotesk",
   display: "swap",
 });
 
-const plusJakarta = Plus_Jakarta_Sans({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-plus-jakarta",
+  variable: "--font-inter",
   display: "swap",
 });
 
@@ -23,18 +23,19 @@ const siteUrl = getSiteUrl();
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "NEARLI — Feel closer, wherever life takes you",
+    default: "NEARLI — Distance fades. Moments stay.",
     template: "%s | NEARLI",
   },
   description:
-    "Two people. One little world. Play games, talk, capture shared memories, and spend meaningful time together — crafted for couples and friends across any distance.",
+    "Your own little world to play, connect and create memories together. Long distance relationship games, virtual date ideas, and private rooms for couples and friends.",
   keywords: [
-    "online games for couples",
     "long distance relationship games",
+    "online games for couples",
     "virtual date ideas",
-    "games for two",
     "games for long distance friends",
-    "online photobooth for couples",
+    "online games for two",
+    "things to do together online",
+    "couple activities online",
     "NEARLI",
   ],
   openGraph: {
@@ -42,15 +43,15 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: siteUrl,
     siteName: "NEARLI",
-    title: "NEARLI — Feel closer, wherever life takes you",
+    title: "NEARLI — Distance fades. Moments stay.",
     description:
-      "Play, laugh, create memories, and spend meaningful time together in a private digital space built for two.",
+      "Play, connect, and create memories together in a private digital space built for two.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "NEARLI — Feel closer, wherever life takes you",
+    title: "NEARLI — Distance fades. Moments stay.",
     description:
-      "Two people. One little world. Private rooms, games, virtual dates, and shared memories.",
+      "Long distance relationship games, virtual dates, and shared memories for two.",
   },
   robots: {
     index: true,
@@ -59,7 +60,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#FAF7F2",
+  themeColor: "#F7F3ED",
   width: "device-width",
   initialScale: 1,
 };
@@ -70,8 +71,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${plusJakarta.variable}`}>
-      <body className="min-h-screen flex flex-col bg-ivory text-ink font-sans antialiased">
+    <html lang="en" className={`${grotesk.variable} ${inter.variable}`}>
+      <body className="min-h-screen flex flex-col bg-warm-ivory text-espresso font-sans antialiased">
         <MotionConfig reducedMotion="user">
           <Header />
           <main className="flex-1">{children}</main>

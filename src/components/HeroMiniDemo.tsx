@@ -18,10 +18,30 @@ import { cn } from "@/lib/utils";
 import { BrandLogo } from "./BrandLogo";
 
 interface HeroMiniDemoProps {
-  /** Optional future MP4/WebM recording URL. Falls back to the interactive 6-scene product demo. */
+  /** Optional future MP4/WebM recording or YouTube URL. Falls back to the interactive 6-scene product demo. */
   videoSrc?: string;
   posterSrc?: string;
   className?: string;
+}
+
+function getYouTubeId(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, "");
+    if (host === "youtu.be") {
+      return parsed.pathname.slice(1).split("/")[0] || null;
+    }
+    if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+      if (parsed.pathname === "/watch") {
+        return parsed.searchParams.get("v");
+      }
+      const match = parsed.pathname.match(/^\/(embed|shorts)\/([^/?#]+)/);
+      if (match) return match[2];
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 const SCENES = [
@@ -84,6 +104,45 @@ export function HeroMiniDemo({ videoSrc, posterSrc, className }: HeroMiniDemoPro
   }, [sceneIndex, isPlaying, videoSrc]);
 
   if (videoSrc) {
+    const youtubeId = getYouTubeId(videoSrc);
+
+    if (youtubeId) {
+      const autoplayParam = prefersReducedMotion ? "0" : "1";
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=${autoplayParam}&mute=1&loop=1&playlist=${youtubeId}&rel=0&modestbranding=1&playsinline=1`;
+
+      return (
+        <div
+          className={cn(
+            "relative overflow-hidden border border-sand bg-espresso shadow-float",
+            className
+          )}
+        >
+          <div className="flex items-center justify-between border-b border-warm-ivory/15 bg-espresso px-4 py-2.5">
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-dusty-rose" />
+              <span className="h-2 w-2 rounded-full bg-soft-lavender" />
+              <span className="ml-1 text-[10px] font-medium uppercase tracking-[0.14em] text-warm-ivory/65">
+                nearli.app — Preview
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.12em] text-warm-ivory/60">
+              <VolumeX className="h-2.5 w-2.5" />
+              Muted
+            </span>
+          </div>
+          <div className="relative aspect-video w-full bg-espresso">
+            <iframe
+              src={embedUrl}
+              title="NEARLI product preview video"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="h-full w-full border-0"
+            />
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         className={cn(

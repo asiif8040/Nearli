@@ -2,7 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
-import { DateWheelGame } from "@/components/games/DateWheelGame";
+import { SwissDateWheel } from "@/components/SwissDateWheel";
 import { QuestionOfTheDay } from "@/components/experiences/QuestionOfTheDay";
 
 export const metadata: Metadata = {
@@ -39,18 +39,18 @@ export default function VirtualDatesPage() {
         {/* Date Wheel */}
         <section
           id="date-wheel"
-          className="rounded-[32px] border border-border-warm bg-white p-6 sm:p-10 shadow-editorial space-y-6"
+          className="border border-sand bg-soft-nude/35 p-6 sm:p-12 space-y-8"
         >
           <div className="text-center space-y-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-coral-deep">
-              <Sparkles className="h-3.5 w-3.5" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
+              <Sparkles className="h-3.5 w-3.5 text-espresso" />
               Interactive Wheel
             </span>
-            <h2 className="font-display text-3xl font-medium text-plum">
-              Spin the Date Wheel
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold text-espresso">
+              Let chance plan tonight.
             </h2>
           </div>
-          <DateWheelGame />
+          <SwissDateWheel />
         </section>
 
         {/* Question of the Day */}

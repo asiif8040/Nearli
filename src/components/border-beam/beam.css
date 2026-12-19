@@ -1,0 +1,299 @@
+/* Scoped styles for the Border Beam pattern library */
+.bb-page {
+  min-height: 100vh;
+  background-color: #050506;
+  color: #ededf0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  position: relative;
+  overflow-x: clip;
+}
+
+.bb-grid-bg {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 620px;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 100%);
+}
+
+.bb-stage {
+  background: #09090b;
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
+  padding: 28px;
+}
+
+@media (max-width: 640px) {
+  .bb-stage {
+    padding: 20px;
+  }
+}
+
+/* Host element holding SVG beam layers */
+.bb-host {
+  --beam-head: 14;
+  --bb-c1: #6ee7ff;
+  --bb-c2: #a78bfa;
+  --bb-head-color: #ffffff;
+  --bb-ring-color: #a78bfa;
+  --bb-glow-opacity: 0.7;
+  --bb-beam-opacity: 1;
+  --bb-ring-opacity: 0;
+  position: relative;
+  isolation: isolate;
+}
+
+.bb-host[data-light="true"] {
+  --bb-c1: #4f46e5;
+  --bb-c2: #ec4899;
+  --bb-head-color: #7c3aed;
+  --bb-ring-color: #4f46e5;
+}
+
+.bb-host[data-hover-only="true"] {
+  --bb-beam-opacity: 0;
+  --bb-glow-opacity: 0;
+}
+
+.bb-host[data-hover-only="true"]:hover,
+.bb-host[data-hover-only="true"]:focus-visible,
+.bb-host[data-hover-only="true"]:focus-within,
+.bb-host[data-hover-only="true"][data-pinned="hover"],
+.bb-host[data-hover-only="true"][data-pinned="focus"] {
+  --bb-beam-opacity: 1;
+  --bb-glow-opacity: 0.9;
+}
+
+.bb-host:hover,
+.bb-host[data-pinned="hover"] {
+  --bb-glow-opacity: 0.9;
+}
+
+.bb-host[data-pinned="focus"],
+.bb-host:focus-visible {
+  --bb-ring-opacity: 1;
+  outline: none;
+}
+
+.bb-host[data-pinned="done"] {
+  --bb-ring-color: #22c55e;
+  --bb-ring-opacity: 1;
+  --bb-beam-opacity: 0;
+  --bb-glow-opacity: 0;
+  animation: bb-done-flash 0.55s ease-out;
+}
+
+.bb-host[data-pinned="failed"] {
+  --bb-ring-color: #ef4444;
+  --bb-ring-opacity: 1;
+  --bb-beam-opacity: 0;
+  --bb-glow-opacity: 0;
+}
+
+.bb-host[data-pinned="disabled"],
+.bb-host:disabled {
+  --bb-beam-opacity: 0;
+  --bb-glow-opacity: 0;
+  --bb-ring-opacity: 0;
+}
+
+@keyframes bb-done-flash {
+  0% { filter: brightness(1); }
+  35% { filter: brightness(1.42); }
+  100% { filter: brightness(1); }
+}
+
+/* SVG Layers */
+.bb-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bb-svg-glow {
+  z-index: -1;
+  filter: blur(7px);
+  opacity: var(--bb-glow-opacity);
+  transition: opacity 0.28s ease;
+}
+
+.bb-svg-beam {
+  z-index: 2;
+  opacity: 1;
+}
+
+.bb-dash-group {
+  opacity: var(--bb-beam-opacity);
+  transition: opacity 0.28s ease;
+}
+
+.bb-ring-rect {
+  stroke: var(--bb-ring-color);
+  opacity: var(--bb-ring-opacity);
+  transition: opacity 0.24s ease, stroke 0.24s ease;
+}
+
+/* Primary 4-dash beam (lengths in % of pathLength=100) */
+/* tail=18, mid=10.8 (60% of 18), near=5.4 (30% of 18), head=1.26 (7% of 18) */
+.bb-d1 {
+  stroke: var(--bb-c1);
+  opacity: 0.42;
+  stroke-dasharray: 18 82;
+  stroke-dashoffset: calc(18 - var(--beam-head));
+}
+.bb-d2 {
+  stroke: var(--bb-c1);
+  opacity: 0.78;
+  stroke-dasharray: 10.8 89.2;
+  stroke-dashoffset: calc(10.8 - var(--beam-head));
+}
+.bb-d3 {
+  stroke: var(--bb-c2);
+  opacity: 0.95;
+  stroke-dasharray: 5.4 94.6;
+  stroke-dashoffset: calc(5.4 - var(--beam-head));
+}
+.bb-d4 {
+  stroke: var(--bb-head-color);
+  opacity: 1;
+  stroke-dasharray: 1.26 98.74;
+  stroke-dashoffset: calc(1.26 - var(--beam-head));
+}
+
+/* Dual beam offset by 50 with colors swapped */
+.bb-d1-alt {
+  stroke: var(--bb-c2);
+  opacity: 0.42;
+  stroke-dasharray: 18 82;
+  stroke-dashoffset: calc(18 - (var(--beam-head) + 50));
+}
+.bb-d2-alt {
+  stroke: var(--bb-c2);
+  opacity: 0.78;
+  stroke-dasharray: 10.8 89.2;
+  stroke-dashoffset: calc(10.8 - (var(--beam-head) + 50));
+}
+.bb-d3-alt {
+  stroke: var(--bb-c1);
+  opacity: 0.95;
+  stroke-dasharray: 5.4 94.6;
+  stroke-dashoffset: calc(5.4 - (var(--beam-head) + 50));
+}
+.bb-d4-alt {
+  stroke: var(--bb-head-color);
+  opacity: 1;
+  stroke-dasharray: 1.26 98.74;
+  stroke-dashoffset: calc(1.26 - (var(--beam-head) + 50));
+}
+
+/* Native Button */
+.bb-btn {
+  --h: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--h);
+  padding: 0 calc(var(--h) * 0.48);
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: #ededf0;
+  font-size: calc(var(--h) * 0.33);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
+  user-select: none;
+}
+
+.bb-btn:active:not(:disabled):not([data-pinned="disabled"]) {
+  transform: scale(0.975);
+}
+
+.bb-btn:disabled,
+.bb-btn[data-pinned="disabled"] {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.bb-face {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: #0a0a0b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  transition: background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.bb-btn:hover:not(:disabled) .bb-face,
+.bb-btn[data-pinned="hover"] .bb-face {
+  background: #121215;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+
+.bb-btn[data-ghost="true"] .bb-face {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.bb-btn[data-ghost="true"]:hover:not(:disabled) .bb-face {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bb-btn[data-light="true"] {
+  color: #111114;
+}
+
+.bb-btn[data-light="true"] .bb-face {
+  background: #f4f4f6;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.bb-btn[data-light="true"]:hover:not(:disabled) .bb-face {
+  background: #ffffff;
+}
+
+.bb-btn[data-pill="true"] {
+  border-radius: 9999px;
+}
+
+.bb-btn[data-icon="square"] {
+  width: var(--h);
+  padding: 0;
+}
+
+.bb-btn[data-icon="round"] {
+  width: var(--h);
+  padding: 0;
+  border-radius: 9999px;
+}
+
+.bb-label {
+  position: relative;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Plain controls use unambiguous standard focus outline */
+.bb-plain-focus:focus-visible {
+  outline: 2px solid #ededf0;
+  outline-offset: 2px;
+}
+
+/* Hide beam completely when inactive inside groups */
+.bb-host[data-beam-hidden="true"] {
+  --bb-beam-opacity: 0;
+  --bb-glow-opacity: 0;
+}

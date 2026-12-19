@@ -2,13 +2,12 @@ import React from "react";
 import { HeroSection } from "@/components/HeroSection";
 import {
   ConnectionStorySection,
-  ExploreCategoriesSection,
   PopularGamesSection,
   VirtualDatesSection,
   SharedMemoriesSection,
-  HowItWorksSection,
+  DrawTogetherShowcase,
   ModesComparisonSection,
-  WhyAndTrustSection,
+  HowItWorksSection,
   FaqSection,
   FinalCtaSection,
 } from "@/components/HomeSections";
@@ -22,7 +21,7 @@ export default function HomePage() {
     url: getSiteUrl(),
     applicationCategory: "LifestyleApplication",
     description:
-      "A private digital togetherness platform where couples and friends play games, talk, and create shared memories across any distance.",
+      "Long distance relationship games, virtual date ideas, and private rooms for couples and friends across any distance.",
     operatingSystem: "Web",
     offers: {
       "@type": "Offer",
@@ -39,13 +38,12 @@ export default function HomePage() {
       />
       <HeroSection />
       <ConnectionStorySection />
-      <ExploreCategoriesSection />
       <PopularGamesSection />
       <VirtualDatesSection />
       <SharedMemoriesSection />
-      <HowItWorksSection />
+      <DrawTogetherShowcase />
       <ModesComparisonSection />
-      <WhyAndTrustSection />
+      <HowItWorksSection />
       <FaqSection />
       <FinalCtaSection />
     </>

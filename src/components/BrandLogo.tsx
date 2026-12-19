@@ -18,60 +18,43 @@ export function BrandLogo({
 
   return (
     <span className={cn("group inline-flex items-center gap-2.5 select-none", className)}>
-      <span className="relative flex h-8 w-8 items-center justify-center">
-        {/* Two connected dots symbolizing two people bridged by NEARLI */}
+      <span className="relative flex h-6 w-6 items-center justify-center">
         <svg
-          width="32"
-          height="32"
-          viewBox="0 0 32 32"
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
           fill="none"
           aria-hidden="true"
           className="transition-transform duration-500 ease-out group-hover:scale-105"
         >
-          <rect
-            x="1"
-            y="1"
-            width="30"
-            height="30"
-            rx="10"
-            fill={isLight ? "rgba(255,255,255,0.1)" : "#35233F"}
-            stroke={isLight ? "rgba(255,255,255,0.22)" : "rgba(53,35,63,0.15)"}
-          />
           <path
-            d="M9.5 20C11.5 11.5 20.5 11.5 22.5 20"
-            stroke={isLight ? "#C9B8F2" : "#F4DFE2"}
-            strokeWidth="1.75"
+            d="M4 15C7.5 6.5 16.5 6.5 20 15"
+            stroke={isLight ? "#D8C5B3" : "#AA9788"}
+            strokeWidth="1.4"
             strokeLinecap="round"
-            className="transition-all duration-500 group-hover:stroke-[#F28B82]"
+            className="transition-colors duration-300 group-hover:stroke-[#D8AAA5]"
           />
           <circle
-            cx="9.5"
-            cy="20"
-            r="3.2"
-            fill="#F28B82"
-            className="transition-transform duration-500 origin-[9.5px_20px] group-hover:scale-110"
+            cx="4"
+            cy="15"
+            r="2.8"
+            fill={isLight ? "#F7F3ED" : "#302823"}
+            className="transition-transform duration-300 origin-[4px_15px] group-hover:scale-110"
           />
           <circle
-            cx="22.5"
-            cy="20"
-            r="3.2"
-            fill="#C9B8F2"
-            className="transition-transform duration-500 origin-[22.5px_20px] group-hover:scale-110"
-          />
-          <circle
-            cx="16"
-            cy="12.5"
-            r="1.4"
-            fill="#FAF7F2"
-            className="opacity-85 transition-opacity duration-500 group-hover:opacity-100"
+            cx="20"
+            cy="15"
+            r="2.8"
+            fill="#D8AAA5"
+            className="transition-transform duration-300 origin-[20px_15px] group-hover:scale-110"
           />
         </svg>
       </span>
-      <span className="flex flex-col leading-none">
+      <span className="flex items-baseline gap-2 leading-none">
         <span
           className={cn(
-            "font-display text-xl font-semibold tracking-[0.06em]",
-            isLight ? "text-ivory" : "text-plum"
+            "font-display text-[17px] font-semibold tracking-[0.14em] uppercase",
+            isLight ? "text-warm-ivory" : "text-espresso"
           )}
         >
           NEARLI
@@ -79,11 +62,11 @@ export function BrandLogo({
         {showTagline && (
           <span
             className={cn(
-              "mt-0.5 text-[10px] font-medium tracking-[0.14em] uppercase",
-              isLight ? "text-ivory/60" : "text-muted"
+              "text-[10px] font-medium tracking-[0.14em] uppercase",
+              isLight ? "text-warm-ivory/50" : "text-muted-brown"
             )}
           >
-            Near · lee
+            For Two
           </span>
         )}
       </span>
