@@ -1,30 +1,34 @@
 @import "tailwindcss";
 
 @theme inline {
-  /* Swiss Nude / Warm Neutral Palette (primary tokens) */
+  /* NEARLI Brand & Swiss Nude Palette */
+  --color-raspberry: #C91670;
+  --color-raspberry-dark: #A6115B;
+  --color-soft-pink: #E98AB8;
+  --color-pale-blush: #F5D5E5;
   --color-warm-ivory: #F7F3ED;
   --color-soft-nude: #E9DED2;
   --color-sand: #D8C5B3;
   --color-taupe: #AA9788;
   --color-espresso: #302823;
   --color-muted-brown: #756356;
-  --color-dusty-rose: #D8AAA5;
+  --color-dusty-rose: #E98AB8;
   --color-soft-lavender: #D8D0DF;
   --color-pure-white: #FFFFFF;
 
-  /* Mapped legacy tokens so every inner page inherits the Swiss Nude system automatically */
+  /* Mapped tokens so inner pages inherit Raspberry Pink accents while keeping Nude neutrality */
   --color-ivory: #F7F3ED;
   --color-ivory-deep: #E9DED2;
   --color-plum: #302823;
   --color-plum-soft: #463B34;
   --color-midnight: #241D19;
   --color-midnight-soft: #302823;
-  --color-coral: #D8AAA5;
-  --color-coral-deep: #9E6862;
+  --color-coral: #C91670;
+  --color-coral-deep: #A6115B;
   --color-lavender: #D8D0DF;
   --color-lavender-deep: #8E819A;
-  --color-blush: #E9DED2;
-  --color-blush-soft: #F2EBE3;
+  --color-blush: #F5D5E5;
+  --color-blush-soft: #FBF2F6;
   --color-ink: #302823;
   --color-muted: #756356;
   --color-border-warm: #D8C5B3;
@@ -68,7 +72,7 @@ h1, h2, h3, .font-display {
 }
 
 ::selection {
-  background-color: #D8C5B3;
+  background-color: #F5D5E5;
   color: #302823;
 }
 

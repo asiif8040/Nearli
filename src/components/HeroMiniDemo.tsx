@@ -83,10 +83,29 @@ const SCENES = [
   },
 ];
 
+function isPlayableDirectVideo(url: string): boolean {
+  try {
+    const parsed = new URL(url, "http://localhost");
+    const host = parsed.hostname.replace(/^www\./, "");
+    // Ignore non-embeddable social webpage redirects like Pinterest
+    if (host === "pin.it" || host.endsWith("pinterest.com")) return false;
+    return (
+      /\.(mp4|webm|ogg|mov)(\?|$)/i.test(parsed.pathname) ||
+      url.startsWith("/")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function HeroMiniDemo({ videoSrc, posterSrc, className }: HeroMiniDemoProps) {
   const prefersReducedMotion = useReducedMotion();
   const [sceneIndex, setSceneIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
+
+  const youtubeId = videoSrc ? getYouTubeId(videoSrc) : null;
+  const directVideo = videoSrc && !youtubeId && isPlayableDirectVideo(videoSrc) ? videoSrc : null;
+  const hasRealMedia = Boolean(youtubeId || directVideo);
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -95,15 +114,15 @@ export function HeroMiniDemo({ videoSrc, posterSrc, className }: HeroMiniDemoPro
   }, [prefersReducedMotion]);
 
   useEffect(() => {
-    if (videoSrc || !isPlaying) return;
+    if (hasRealMedia || !isPlaying) return;
     const duration = SCENES[sceneIndex].durationMs;
     const timer = window.setTimeout(() => {
       setSceneIndex((prev) => (prev + 1) % SCENES.length);
     }, duration);
     return () => window.clearTimeout(timer);
-  }, [sceneIndex, isPlaying, videoSrc]);
+  }, [sceneIndex, isPlaying, hasRealMedia]);
 
-  if (videoSrc) {
+  if (hasRealMedia && videoSrc) {
     const youtubeId = getYouTubeId(videoSrc);
 
     if (youtubeId) {

@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowUpRight, ArrowUp } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
+import { FooterVioletSatin } from "./FooterVioletSatin";
 
 const EXPLORE_LINKS = [
   { label: "Games", href: "/explore" },
@@ -49,7 +50,8 @@ export function Footer() {
 
   return (
     <footer className="relative overflow-hidden bg-espresso text-warm-ivory border-t border-espresso">
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12 pt-16 pb-10">
+      <FooterVioletSatin />
+      <div className="relative z-10 mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12 pt-16 pb-10">
         {/* Top Swiss Row */}
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 pb-16 border-b border-warm-ivory/15">
           <div className="lg:col-span-4 space-y-5">

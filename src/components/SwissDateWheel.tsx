@@ -162,8 +162,8 @@ export function SwissDateWheel() {
           aria-hidden="true"
           className="absolute -top-4 left-1/2 z-20 -translate-x-1/2 flex flex-col items-center"
         >
-          <span className="h-2.5 w-2.5 rounded-full bg-espresso" />
-          <span className="-mt-0.5 h-0 w-0 border-l-[9px] border-r-[9px] border-t-[18px] border-l-transparent border-r-transparent border-t-espresso" />
+          <span className="h-2.5 w-2.5 rounded-full bg-[#C91670]" />
+          <span className="-mt-0.5 h-0 w-0 border-l-[9px] border-r-[9px] border-t-[18px] border-l-transparent border-r-transparent border-t-[#C91670]" />
         </div>
 
         {/* SVG Wheel */}
@@ -185,8 +185,8 @@ export function SwissDateWheel() {
 
             const midDeg = idx * sliceAngle + sliceAngle / 2 - 90;
             const midRad = midDeg * (Math.PI / 180);
-            const tx = 120 + 76 * Math.cos(midRad);
-            const ty = 120 + 76 * Math.sin(midRad);
+            const tx = 120 + 73 * Math.cos(midRad);
+            const ty = 120 + 73 * Math.sin(midRad);
 
             return (
               <g key={slice.label}>
@@ -200,9 +200,9 @@ export function SwissDateWheel() {
                   x={tx}
                   y={ty}
                   fill={slice.text}
-                  fontSize="8.8"
+                  fontSize="7.2"
                   fontWeight="600"
-                  letterSpacing="0.02em"
+                  letterSpacing="0.01em"
                   textAnchor="middle"
                   dominantBaseline="middle"
                   transform={`rotate(${midDeg + 90}, ${tx}, ${ty})`}
@@ -221,7 +221,7 @@ export function SwissDateWheel() {
           onClick={spinWheel}
           disabled={spinning}
           aria-label="Spin the activity wheel"
-          className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[74px] w-[74px] sm:h-[82px] sm:w-[82px] items-center justify-center rounded-full bg-espresso text-[11px] font-semibold uppercase tracking-[0.16em] text-warm-ivory shadow-editorial transition-transform duration-200 hover:scale-105 active:scale-95 disabled:opacity-80"
+          className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 flex h-[74px] w-[74px] sm:h-[82px] sm:w-[82px] items-center justify-center rounded-full bg-[#C91670] text-[11px] font-semibold uppercase tracking-[0.16em] text-pure-white shadow-[0_12px_28px_-10px_rgba(201,22,112,0.7)] transition-transform duration-200 hover:scale-105 hover:bg-[#A6115B] active:scale-95 disabled:opacity-80"
         >
           {spinning ? (
             <RotateCw className="h-4 w-4 animate-spin" />
@@ -237,7 +237,7 @@ export function SwissDateWheel() {
           type="button"
           onClick={spinWheel}
           disabled={spinning}
-          className="inline-flex items-center gap-2 rounded-full bg-espresso px-7 py-3 text-xs font-medium uppercase tracking-[0.14em] text-warm-ivory transition hover:bg-espresso/88 disabled:opacity-60"
+          className="inline-flex items-center gap-2 rounded-full bg-[#C91670] px-7 py-3 text-xs font-medium uppercase tracking-[0.14em] text-pure-white transition hover:bg-[#A6115B] disabled:opacity-60"
         >
           <RotateCw className={cn("h-3.5 w-3.5", spinning && "animate-spin")} />
           <span>{spinning ? "Spinning" : winner ? "Spin Again" : "Spin the Wheel"}</span>
@@ -301,7 +301,7 @@ export function SwissDateWheel() {
                 <Link
                   href={winner.href}
                   onClick={() => setModalOpen(false)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.12em] text-warm-ivory hover:bg-espresso/88"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#C91670] px-6 py-3 text-xs font-medium uppercase tracking-[0.12em] text-pure-white hover:bg-[#A6115B]"
                 >
                   <span>{winner.cta}</span>
                   <ArrowUpRight className="h-3.5 w-3.5" />

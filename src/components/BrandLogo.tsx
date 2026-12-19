@@ -32,7 +32,7 @@ export function BrandLogo({
             stroke={isLight ? "#D8C5B3" : "#AA9788"}
             strokeWidth="1.4"
             strokeLinecap="round"
-            className="transition-colors duration-300 group-hover:stroke-[#D8AAA5]"
+            className={isLight ? "transition-colors duration-300 group-hover:stroke-[#D8AAA5]" : "transition-colors duration-300 group-hover:stroke-[#C91670]"}
           />
           <circle
             cx="4"
@@ -45,7 +45,7 @@ export function BrandLogo({
             cx="20"
             cy="15"
             r="2.8"
-            fill="#D8AAA5"
+            fill={isLight ? "#D8AAA5" : "#C91670"}
             className="transition-transform duration-300 origin-[20px_15px] group-hover:scale-110"
           />
         </svg>

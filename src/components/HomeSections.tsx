@@ -9,305 +9,34 @@ import {
   useTransform,
 } from "framer-motion";
 import { ArrowUpRight, Plus, Minus, Camera, PenTool, BookOpen, Calendar, Mail } from "lucide-react";
-import { GAMES_CATALOG, FAQ_ITEMS } from "@/data/catalog";
-import { cn, formatTimeInZone, getDayPeriodInZone } from "@/lib/utils";
+import { FAQ_ITEMS } from "@/data/catalog";
+import { cn } from "@/lib/utils";
 import { SwissDateWheel } from "./SwissDateWheel";
-
-const CITY_PRESETS = [
-  {
-    id: "mumbai-london",
-    label: "Mumbai / London",
-    a: { name: "Mumbai", tz: "Asia/Kolkata" },
-    b: { name: "London", tz: "Europe/London" },
-  },
-  {
-    id: "nyc-tokyo",
-    label: "New York / Tokyo",
-    a: { name: "New York", tz: "America/New_York" },
-    b: { name: "Tokyo", tz: "Asia/Tokyo" },
-  },
-  {
-    id: "sf-berlin",
-    label: "SF / Berlin",
-    a: { name: "San Francisco", tz: "America/Los_Angeles" },
-    b: { name: "Berlin", tz: "Europe/Berlin" },
-  },
-];
+import { PlayTogetherWheel } from "./PlayTogetherWheel";
+import { TwoCitiesMerge } from "./TwoCitiesMerge";
 
 function Eyebrow({ num, label }: { num: string; label: string }) {
   return (
     <div className="flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.2em] text-muted-brown">
-      <span className="font-mono text-espresso">{num}</span>
-      <span className="h-[1px] w-6 bg-sand" />
+      <span className="font-mono font-semibold text-[#C91670]">{num}</span>
+      <span className="h-[1px] w-6 bg-[#C91670]/45" />
       <span>{label}</span>
     </div>
   );
 }
 
 /* ---------------------------------------------------
- * 01 — TWO CITIES, ONE CONNECTION
+ * 01 — TWO CITIES, ONE CONNECTION (Scroll-Driven Merge)
  * --------------------------------------------------- */
 export function ConnectionStorySection() {
-  const [presetId, setPresetId] = useState(CITY_PRESETS[0].id);
-  const [now, setNow] = useState<Date | null>(null);
-
-  useEffect(() => {
-    setNow(new Date());
-    const id = window.setInterval(() => setNow(new Date()), 30000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const preset = CITY_PRESETS.find((p) => p.id === presetId) ?? CITY_PRESETS[0];
-
-  return (
-    <section className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-warm-ivory">
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 items-end mb-14">
-          <div className="lg:col-span-7 space-y-4">
-            <Eyebrow num="01" label="Connection" />
-            <motion.h2
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.035em] leading-[1.02] text-espresso"
-            >
-              Two cities. One room.
-            </motion.h2>
-          </div>
-
-          <div className="lg:col-span-5 flex flex-wrap gap-2 lg:justify-end">
-            {CITY_PRESETS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setPresetId(item.id)}
-                className={cn(
-                  "rounded-full px-4 py-2 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors border",
-                  presetId === item.id
-                    ? "bg-espresso text-warm-ivory border-espresso"
-                    : "bg-transparent text-muted-brown border-sand hover:border-espresso hover:text-espresso"
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Hairline 12-column connection composition */}
-        <div className="grid grid-cols-1 md:grid-cols-12 items-center gap-8 border-t border-b border-sand/70 py-12 sm:py-16">
-          <motion.div
-            initial={{ opacity: 0, x: -18 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.6 }}
-            className="md:col-span-4 space-y-1"
-          >
-            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-brown">
-              {now ? getDayPeriodInZone(preset.a.tz, now) : "Local time"}
-            </p>
-            <p className="font-display text-3xl sm:text-4xl font-semibold text-espresso">
-              {preset.a.name}
-            </p>
-            <p className="font-display text-4xl sm:text-5xl font-normal text-taupe tabular-nums pt-2">
-              {now ? formatTimeInZone(preset.a.tz, now) : "—"}
-            </p>
-          </motion.div>
-
-          {/* Self-drawing SVG path */}
-          <div className="md:col-span-4 flex flex-col items-center">
-            <svg
-              viewBox="0 0 320 90"
-              fill="none"
-              className="w-full max-w-[300px] h-20 overflow-visible"
-              aria-hidden="true"
-            >
-              <motion.path
-                key={presetId}
-                d="M 12 68 C 95 6, 225 6, 308 68"
-                stroke="#302823"
-                strokeWidth="1.25"
-                strokeDasharray="4 6"
-                initial={{ pathLength: 0, opacity: 0.3 }}
-                whileInView={{ pathLength: 1, opacity: 1 }}
-                viewport={{ once: true, amount: 0.3 }}
-                transition={{ duration: 1.35, ease: "easeInOut" }}
-              />
-              <circle cx="12" cy="68" r="5" fill="#D8AAA5" />
-              <circle cx="308" cy="68" r="5" fill="#302823" />
-              <circle cx="160" cy="21" r="3" fill="#AA9788" />
-            </svg>
-            <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.2em] text-muted-brown">
-              Live IANA clocks · Shared link
-            </span>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, x: 18 }}
-            whileInView={{ opacity: 1, x: 0 }}
-            viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.6 }}
-            className="md:col-span-4 space-y-1 md:text-right"
-          >
-            <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-brown">
-              {now ? getDayPeriodInZone(preset.b.tz, now) : "Local time"}
-            </p>
-            <p className="font-display text-3xl sm:text-4xl font-semibold text-espresso">
-              {preset.b.name}
-            </p>
-            <p className="font-display text-4xl sm:text-5xl font-normal text-taupe tabular-nums pt-2">
-              {now ? formatTimeInZone(preset.b.tz, now) : "—"}
-            </p>
-          </motion.div>
-        </div>
-      </div>
-    </section>
-  );
+  return <TwoCitiesMerge />;
 }
 
 /* ---------------------------------------------------
- * 02 — PLAY TOGETHER (Editorial Asymmetrical Grid)
+ * 02 — PLAY TOGETHER (Scroll-Driven 3D Wheel Slider)
  * --------------------------------------------------- */
-const TONE_BG = [
-  "bg-soft-nude/85",
-  "bg-pure-white",
-  "bg-soft-lavender/45",
-  "bg-dusty-rose/35",
-  "bg-espresso text-warm-ivory",
-  "bg-pure-white",
-  "bg-soft-nude/60",
-  "bg-sand/45",
-];
-
 export function PopularGamesSection() {
-  const playable = GAMES_CATALOG.filter((g) => g.playable);
-
-  return (
-    <section id="games" className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-warm-ivory">
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-end mb-14">
-          <div className="lg:col-span-7 space-y-4">
-            <Eyebrow num="02" label="Play Together" />
-            <motion.h2
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.6 }}
-              className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.035em] leading-[1.02] text-espresso"
-            >
-              Eight games. Zero lobbies.
-            </motion.h2>
-          </div>
-          <div className="lg:col-span-5 flex lg:justify-end">
-            <Link
-              href="/explore"
-              className="group inline-flex items-center gap-2 border-b border-espresso pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso transition hover:text-muted-brown hover:border-muted-brown"
-            >
-              <span>All 10 titles</span>
-              <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Asymmetrical Editorial Grid with alternating directional reveals */}
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-12">
-          {playable.map((game, idx) => {
-            const isDark = idx === 4;
-            const colSpan =
-              idx === 0 || idx === 4
-                ? "lg:col-span-6"
-                : "lg:col-span-3";
-            const enterOffset =
-              idx % 3 === 0
-                ? { x: -20, y: 12 }
-                : idx % 3 === 1
-                  ? { x: 0, y: 24 }
-                  : { x: 20, y: 12 };
-
-            return (
-              <motion.div
-                key={game.slug}
-                initial={{ opacity: 0, ...enterOffset }}
-                whileInView={{ opacity: 1, x: 0, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{
-                  duration: 0.6,
-                  delay: Math.min(idx * 0.05, 0.25),
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className={colSpan}
-              >
-                <Link
-                  href={`/games/${game.slug}`}
-                  className={cn(
-                    "group relative flex h-full min-h-[240px] flex-col justify-between border border-sand/70 p-6 sm:p-7 transition-all duration-300 hover:-translate-y-1 hover:border-espresso/45 hover:shadow-editorial overflow-hidden",
-                    TONE_BG[idx % TONE_BG.length]
-                  )}
-                >
-                  <div className="flex items-start justify-between">
-                    <span
-                      className={cn(
-                        "font-mono text-[11px] tracking-[0.14em]",
-                        isDark ? "text-warm-ivory/50" : "text-muted-brown"
-                      )}
-                    >
-                      0{idx + 1}
-                    </span>
-                    <span
-                      className={cn(
-                        "text-[10px] font-medium uppercase tracking-[0.16em]",
-                        isDark ? "text-warm-ivory/60" : "text-muted-brown"
-                      )}
-                    >
-                      {game.duration}
-                    </span>
-                  </div>
-
-                  <div className="my-6 flex items-center justify-center">
-                    <span className="text-5xl transition-transform duration-500 ease-out group-hover:scale-115 group-hover:-rotate-3">
-                      {game.emoji}
-                    </span>
-                  </div>
-
-                  <div className="flex items-end justify-between gap-3 pt-4 border-t border-current/12">
-                    <div>
-                      <h3
-                        className={cn(
-                          "font-display text-xl font-semibold tracking-[-0.02em] transition-transform duration-300 group-hover:translate-x-0.5",
-                          isDark ? "text-warm-ivory" : "text-espresso"
-                        )}
-                      >
-                        {game.title}
-                      </h3>
-                      <p
-                        className={cn(
-                          "mt-0.5 text-[11px] uppercase tracking-[0.14em]",
-                          isDark ? "text-warm-ivory/55" : "text-muted-brown"
-                        )}
-                      >
-                        {game.category}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-all duration-300",
-                        isDark
-                          ? "border-warm-ivory/25 text-warm-ivory group-hover:bg-warm-ivory group-hover:text-espresso"
-                          : "border-espresso/20 text-espresso group-hover:bg-espresso group-hover:text-warm-ivory"
-                      )}
-                    >
-                      <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-                    </span>
-                  </div>
-                </Link>
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
+  return <PlayTogetherWheel />;
 }
 
 /* ---------------------------------------------------
@@ -348,7 +77,7 @@ export function VirtualDatesSection() {
                 "Surprise Activity",
               ].map((item) => (
                 <span key={item} className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-dusty-rose" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#C91670]" />
                   {item}
                 </span>
               ))}
@@ -418,7 +147,7 @@ export function SharedMemoriesSection() {
             <div className="pt-2">
               <Link
                 href="/memories"
-                className="group inline-flex items-center gap-2 rounded-full bg-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-warm-ivory transition hover:bg-espresso/88"
+                className="group inline-flex items-center gap-2 rounded-full bg-[#C91670] px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-pure-white shadow-[0_10px_24px_-12px_rgba(201,22,112,0.6)] transition hover:bg-[#A6115B]"
               >
                 <span>Open Studio</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -631,7 +360,7 @@ export function ModesComparisonSection() {
             <div className="pt-8">
               <Link
                 href="/start?mode=couple"
-                className="inline-flex items-center gap-2 rounded-full bg-espresso px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-warm-ivory transition group-hover:translate-x-1"
+                className="inline-flex items-center gap-2 rounded-full bg-[#C91670] px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-pure-white transition hover:bg-[#A6115B] group-hover:translate-x-1"
               >
                 <span>Start Couple Mode</span>
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -854,7 +583,7 @@ export function FinalCtaSection() {
         <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
           <Link
             href="/start"
-            className="group inline-flex items-center gap-2 rounded-full bg-espresso px-8 py-4 text-sm font-medium text-warm-ivory transition hover:-translate-y-0.5 hover:bg-espresso/90"
+            className="group inline-flex items-center gap-2 rounded-full bg-[#C91670] px-8 py-4 text-sm font-medium text-pure-white shadow-[0_14px_30px_-14px_rgba(201,22,112,0.7)] transition hover:-translate-y-0.5 hover:bg-[#A6115B]"
           >
             <span>Start Together</span>
             <ArrowUpRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />

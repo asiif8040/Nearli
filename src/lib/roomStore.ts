@@ -16,6 +16,15 @@ export interface RoomMessage {
   createdAt: number;
 }
 
+export interface SignalMessage {
+  id: string;
+  senderId: string;
+  targetId: string | "other";
+  kind: "offer" | "answer" | "candidate" | "ready" | "hangup" | "camera-state";
+  payload: unknown;
+  createdAt: number;
+}
+
 export interface RoomRecord {
   code: string;
   inviteToken: string;
@@ -24,6 +33,7 @@ export interface RoomRecord {
   expiresAt: number;
   members: RoomMember[];
   messages: RoomMessage[];
+  signals: SignalMessage[];
   activeActivity: string;
 }
 
@@ -101,6 +111,7 @@ export function createRoom(mode: ExperienceMode, creatorName: string): {
         createdAt: now,
       },
     ],
+    signals: [],
     activeActivity: "lobby",
   };
 
@@ -204,6 +215,65 @@ export function updateRoomState(
   }
 
   return { status: "ok", room };
+}
+
+export function pushSignal(
+  code: string,
+  token: string,
+  senderId: string,
+  kind: SignalMessage["kind"],
+  payload: unknown
+): { status: "ok" } | { status: "not_found" | "forbidden" } {
+  const room = getRoom(code);
+  if (!room) return { status: "not_found" };
+  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+  const sender = room.members.find((m) => m.id === senderId);
+  if (!sender) return { status: "forbidden" };
+  sender.lastSeenAt = Date.now();
+
+  if (!room.signals) room.signals = [];
+  const targetMember = room.members.find((m) => m.id !== senderId);
+  room.signals.push({
+    id: crypto.randomBytes(6).toString("hex"),
+    senderId,
+    targetId: targetMember ? targetMember.id : "other",
+    kind,
+    payload,
+    createdAt: Date.now(),
+  });
+
+  // Trim old signals (> 60s or > 120 items)
+  const cutoff = Date.now() - 60_000;
+  room.signals = room.signals.filter((s) => s.createdAt > cutoff).slice(-120);
+  return { status: "ok" };
+}
+
+export function pullSignals(
+  code: string,
+  token: string,
+  memberId: string
+): { status: "ok"; signals: SignalMessage[] } | { status: "not_found" | "forbidden" } {
+  const room = getRoom(code);
+  if (!room) return { status: "not_found" };
+  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+  const member = room.members.find((m) => m.id === memberId);
+  if (!member) return { status: "forbidden" };
+  member.lastSeenAt = Date.now();
+
+  if (!room.signals) room.signals = [];
+  const incoming: SignalMessage[] = [];
+  const remaining: SignalMessage[] = [];
+
+  for (const sig of room.signals) {
+    if (sig.senderId !== memberId && (sig.targetId === memberId || sig.targetId === "other")) {
+      incoming.push(sig);
+    } else {
+      remaining.push(sig);
+    }
+  }
+
+  room.signals = remaining;
+  return { status: "ok", signals: incoming };
 }
 
 export function sanitizeRoom(room: RoomRecord) {

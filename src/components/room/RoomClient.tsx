@@ -14,10 +14,12 @@ import {
   ArrowRight,
   AlertCircle,
   Loader2,
+  Video,
 } from "lucide-react";
 import { GAMES_CATALOG, type ExperienceMode } from "@/data/catalog";
 import { cn } from "@/lib/utils";
 import { GamePlayerClient } from "@/components/games/GamePlayerClient";
+import { FloatingVideoCall } from "./FloatingVideoCall";
 
 interface Member {
   id: string;
@@ -59,6 +61,7 @@ export function RoomClient({
   const [copied, setCopied] = useState(false);
   const [chatText, setChatText] = useState("");
   const [sending, setSending] = useState(false);
+  const [inCall, setInCall] = useState(false);
 
   const storageKey = `nearli_member_${code.toUpperCase()}`;
 
@@ -327,6 +330,19 @@ export function RoomClient({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => setInCall((prev) => !prev)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition",
+              inCall
+                ? "bg-espresso text-warm-ivory hover:bg-espresso/85"
+                : "bg-[#C91670] text-pure-white hover:bg-[#A6115B] shadow-[0_8px_20px_-10px_rgba(201,22,112,0.7)]"
+            )}
+          >
+            <Video className="h-3.5 w-3.5" />
+            <span>{inCall ? "End Video Call" : "Start Video Call"}</span>
+          </button>
+          <button
+            type="button"
             onClick={copyInvite}
             className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-ivory px-4 py-2 text-xs font-semibold text-plum hover:bg-blush/50"
           >
@@ -482,6 +498,19 @@ export function RoomClient({
           </form>
         </aside>
       </div>
+
+      {/* Persistent Floating Draggable WebRTC Video Call (survives activity switches) */}
+      {inCall && memberId && (
+        <FloatingVideoCall
+          roomCode={room.code}
+          inviteToken={token}
+          memberId={memberId}
+          myName={room.members.find((m) => m.id === memberId)?.name || "You"}
+          partnerName={room.members.find((m) => m.id !== memberId)?.name || "Your partner"}
+          isInitiator={room.members[0]?.id === memberId}
+          onEnd={() => setInCall(false)}
+        />
+      )}
     </div>
   );
 }
