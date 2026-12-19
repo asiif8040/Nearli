@@ -1,0 +1,225 @@
+import crypto from "crypto";
+import type { ExperienceMode } from "@/data/catalog";
+
+export interface RoomMember {
+  id: string;
+  name: string;
+  joinedAt: number;
+  lastSeenAt: number;
+}
+
+export interface RoomMessage {
+  id: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface RoomRecord {
+  code: string;
+  inviteToken: string;
+  mode: ExperienceMode;
+  createdAt: number;
+  expiresAt: number;
+  members: RoomMember[];
+  messages: RoomMessage[];
+  activeActivity: string;
+}
+
+const ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_MEMBERS = 2;
+
+const globalForRooms = globalThis as unknown as {
+  __nearliRooms?: Map<string, RoomRecord>;
+};
+
+const rooms = globalForRooms.__nearliRooms ?? new Map<string, RoomRecord>();
+globalForRooms.__nearliRooms = rooms;
+
+function cleanupExpiredRooms() {
+  const now = Date.now();
+  for (const [code, room] of rooms.entries()) {
+    if (room.expiresAt <= now) {
+      rooms.delete(code);
+    }
+  }
+}
+
+function generateRoomCode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = "";
+  const bytes = crypto.randomBytes(6);
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[bytes[i] % alphabet.length];
+  }
+  return code;
+}
+
+export function verifyToken(expected: string, provided: string): boolean {
+  if (!expected || !provided) return false;
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided, "utf8");
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function createRoom(mode: ExperienceMode, creatorName: string): {
+  room: RoomRecord;
+  memberId: string;
+} {
+  cleanupExpiredRooms();
+  let code = generateRoomCode();
+  while (rooms.has(code)) {
+    code = generateRoomCode();
+  }
+  const now = Date.now();
+  const memberId = crypto.randomBytes(12).toString("hex");
+  const inviteToken = crypto.randomBytes(18).toString("base64url");
+  const cleanName = creatorName.trim().slice(0, 28) || "Host";
+
+  const room: RoomRecord = {
+    code,
+    inviteToken,
+    mode,
+    createdAt: now,
+    expiresAt: now + ROOM_TTL_MS,
+    members: [
+      {
+        id: memberId,
+        name: cleanName,
+        joinedAt: now,
+        lastSeenAt: now,
+      },
+    ],
+    messages: [
+      {
+        id: crypto.randomBytes(6).toString("hex"),
+        senderId: "system",
+        senderName: "NEARLI",
+        text: `Private ${mode === "couple" ? "Couple" : "Friends"} Mode room created. Share your invite link to bring your person in.`,
+        createdAt: now,
+      },
+    ],
+    activeActivity: "lobby",
+  };
+
+  rooms.set(code, room);
+  return { room, memberId };
+}
+
+export function getRoom(code: string): RoomRecord | null {
+  cleanupExpiredRooms();
+  const room = rooms.get(code.toUpperCase());
+  if (!room) return null;
+  if (room.expiresAt <= Date.now()) {
+    rooms.delete(code.toUpperCase());
+    return null;
+  }
+  return room;
+}
+
+export function joinRoom(
+  code: string,
+  token: string,
+  displayName: string,
+  existingMemberId?: string
+): { status: "ok"; room: RoomRecord; memberId: string } | { status: "not_found" | "forbidden" | "full" } {
+  const room = getRoom(code);
+  if (!room) return { status: "not_found" };
+  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+
+  const now = Date.now();
+
+  // Reconnection for an existing member
+  if (existingMemberId) {
+    const existing = room.members.find((m) => m.id === existingMemberId);
+    if (existing) {
+      existing.lastSeenAt = now;
+      if (displayName.trim()) {
+        existing.name = displayName.trim().slice(0, 28);
+      }
+      return { status: "ok", room, memberId: existing.id };
+    }
+  }
+
+  // Strictly enforce 2-person limit
+  if (room.members.length >= MAX_MEMBERS) {
+    return { status: "full" };
+  }
+
+  const memberId = crypto.randomBytes(12).toString("hex");
+  const cleanName = displayName.trim().slice(0, 28) || "Guest";
+  room.members.push({
+    id: memberId,
+    name: cleanName,
+    joinedAt: now,
+    lastSeenAt: now,
+  });
+
+  room.messages.push({
+    id: crypto.randomBytes(6).toString("hex"),
+    senderId: "system",
+    senderName: "NEARLI",
+    text: `${cleanName} joined the room. You're both here!`,
+    createdAt: now,
+  });
+
+  return { status: "ok", room, memberId };
+}
+
+export function updateRoomState(
+  code: string,
+  token: string,
+  memberId: string,
+  payload: { message?: string; activeActivity?: string }
+): { status: "ok"; room: RoomRecord } | { status: "not_found" | "forbidden" } {
+  const room = getRoom(code);
+  if (!room) return { status: "not_found" };
+  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+
+  const member = room.members.find((m) => m.id === memberId);
+  if (!member) return { status: "forbidden" };
+
+  member.lastSeenAt = Date.now();
+
+  if (payload.message) {
+    const text = payload.message.trim().slice(0, 400);
+    if (text) {
+      room.messages.push({
+        id: crypto.randomBytes(6).toString("hex"),
+        senderId: member.id,
+        senderName: member.name,
+        text,
+        createdAt: Date.now(),
+      });
+      if (room.messages.length > 80) {
+        room.messages = room.messages.slice(-80);
+      }
+    }
+  }
+
+  if (payload.activeActivity) {
+    room.activeActivity = payload.activeActivity.slice(0, 40);
+  }
+
+  return { status: "ok", room };
+}
+
+export function sanitizeRoom(room: RoomRecord) {
+  return {
+    code: room.code,
+    mode: room.mode,
+    createdAt: room.createdAt,
+    expiresAt: room.expiresAt,
+    members: room.members.map((m) => ({
+      id: m.id,
+      name: m.name,
+      joinedAt: m.joinedAt,
+      lastSeenAt: m.lastSeenAt,
+    })),
+    messages: room.messages,
+    activeActivity: room.activeActivity,
+    capacity: MAX_MEMBERS,
+  };
+}

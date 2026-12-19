@@ -1,0 +1,140 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ivory: #FAF7F2;
+  --color-ivory-deep: #F3EDE3;
+  --color-plum: #35233F;
+  --color-plum-soft: #4A3358;
+  --color-midnight: #202033;
+  --color-midnight-soft: #2C2C46;
+  --color-coral: #F28B82;
+  --color-coral-deep: #E06E64;
+  --color-lavender: #C9B8F2;
+  --color-lavender-deep: #9F87DF;
+  --color-blush: #F4DFE2;
+  --color-blush-soft: #FBF1F2;
+  --color-ink: #221A28;
+  --color-muted: #6C6173;
+  --color-border-warm: #E8DFD5;
+
+  --font-serif: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-plus-jakarta), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+:root {
+  --bg: #FAF7F2;
+  --fg: #221A28;
+  --plum: #35233F;
+  --midnight: #202033;
+  --coral: #F28B82;
+  --lavender: #C9B8F2;
+  --blush: #F4DFE2;
+}
+
+html {
+  scroll-behavior: smooth;
+  overflow-x: clip;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-serif);
+}
+
+::selection {
+  background-color: #C9B8F2;
+  color: #202033;
+}
+
+/* Soft editorial card elevation */
+.shadow-editorial {
+  box-shadow: 0 18px 45px -24px rgba(53, 35, 63, 0.22), 0 4px 14px -8px rgba(53, 35, 63, 0.08);
+}
+
+.shadow-float {
+  box-shadow: 0 24px 60px -20px rgba(32, 32, 51, 0.28), 0 8px 20px -10px rgba(53, 35, 63, 0.12);
+}
+
+/* Subtle dot pattern for interactive sections */
+.bg-warm-dots {
+  background-image: radial-gradient(rgba(53, 35, 63, 0.09) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Custom thin scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #FAF7F2;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D8CEC2;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #B9ABA0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Animated dashed connection path */
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+.animate-dash-flow {
+  animation: dash-flow 2.8s linear infinite;
+}
+
+@keyframes soft-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+.animate-soft-pulse {
+  animation: soft-pulse 3.2s ease-in-out infinite;
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+.animate-float-slow {
+  animation: float-slow 5.5s ease-in-out infinite;
+}
