@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { endRoom } from "@/lib/roomStore";
+import { endRoom, hydrateRoomFromDb, persistRoomToDb } from "@/lib/roomStore";
 
 const ENDED_MESSAGE =
   "This little world has come to an end for now. But you can always create another one together. ❤️";
@@ -13,6 +13,7 @@ export async function POST(
   const token = typeof body.token === "string" ? body.token : "";
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
 
+  await hydrateRoomFromDb(code);
   const result = endRoom(code, token, memberId);
 
   if (result.status === "not_found") {
@@ -25,5 +26,8 @@ export async function POST(
     );
   }
 
+  if (result.status === "ended") {
+    await persistRoomToDb(result.room);
+  }
   return NextResponse.json({ ended: true, message: ENDED_MESSAGE });
 }

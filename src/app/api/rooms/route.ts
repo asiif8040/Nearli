@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createRoom, sanitizeRoom } from "@/lib/roomStore";
+import { createRoom, persistRoomToDb, sanitizeRoom } from "@/lib/roomStore";
 import type { ExperienceMode } from "@/data/catalog";
 
 export async function POST(req: Request) {
@@ -10,6 +10,7 @@ export async function POST(req: Request) {
     const city = typeof body.city === "string" ? body.city : undefined;
 
     const { room, memberId } = createRoom(mode, displayName, city);
+    await persistRoomToDb(room);
 
     return NextResponse.json(
       {

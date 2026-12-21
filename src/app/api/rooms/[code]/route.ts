@@ -1,5 +1,11 @@
 import { NextResponse } from "next/server";
-import { getRoom, sanitizeRoom, touchMemberHeartbeat, verifyToken } from "@/lib/roomStore";
+import {
+  hydrateRoomFromDb,
+  persistRoomToDb,
+  sanitizeRoom,
+  touchMemberHeartbeat,
+  verifyToken,
+} from "@/lib/roomStore";
 
 export async function GET(
   req: Request,
@@ -10,7 +16,7 @@ export async function GET(
   const token = searchParams.get("token") || "";
   const memberId = searchParams.get("memberId") || "";
 
-  const room = getRoom(code);
+  const room = await hydrateRoomFromDb(code);
   if (!room) {
     return NextResponse.json({ error: "Room not found or expired." }, { status: 404 });
   }
@@ -29,7 +35,8 @@ export async function GET(
   }
 
   if (memberId) {
-    touchMemberHeartbeat(code, token, memberId, false);
+    const updated = touchMemberHeartbeat(code, token, memberId, false);
+    if (updated) await persistRoomToDb(updated);
   }
 
   return NextResponse.json({ room: sanitizeRoom(room) });

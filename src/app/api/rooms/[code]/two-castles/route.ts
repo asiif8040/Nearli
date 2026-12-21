@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRoom, verifyToken } from "@/lib/roomStore";
+import { hydrateRoomFromDb, persistRoomToDb, verifyToken } from "@/lib/roomStore";
 import {
   createInitialCastlesState,
   performAttackAction,
@@ -37,7 +37,7 @@ export async function GET(
   const { searchParams } = new URL(req.url);
   const token = searchParams.get("token") || "";
 
-  const room = getRoom(code);
+  const room = await hydrateRoomFromDb(code);
   if (!room) return NextResponse.json({ error: "Room not found." }, { status: 404 });
   if (!verifyToken(room.inviteToken, token)) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
@@ -53,6 +53,7 @@ export async function GET(
     room.twoCastlesState.players[1].name = room.members[1]?.name || "Player 2";
   }
 
+  await persistRoomToDb(room);
   return NextResponse.json({
     castlesState: room.twoCastlesState,
     memberCount: room.members.length,
@@ -69,7 +70,7 @@ export async function POST(
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
-  const room = getRoom(code);
+  const room = await hydrateRoomFromDb(code);
   if (!room) return NextResponse.json({ error: "Room not found." }, { status: 404 });
   if (!verifyToken(room.inviteToken, token)) {
     return NextResponse.json({ error: "Forbidden." }, { status: 403 });
@@ -124,6 +125,7 @@ export async function POST(
     return NextResponse.json({ error: "Invalid action." }, { status: 400 });
   }
 
+  await persistRoomToDb(room);
   return NextResponse.json({
     castlesState: room.twoCastlesState,
     memberCount: room.members.length,

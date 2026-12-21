@@ -1,0 +1,108 @@
+import type { NextFunction, Request, Response } from "express";
+import rateLimit from "express-rate-limit";
+import { env } from "../config/env.js";
+import { Session, User, type IUser } from "../models/auth.js";
+import { hashToken } from "../utils/crypto.js";
+
+export const SESSION_COOKIE_NAME = "nearli_session";
+
+export interface AuthenticatedRequest extends Request {
+  user?: IUser;
+  sessionId?: string;
+}
+
+export const authRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many authentication attempts. Please try again shortly." },
+});
+
+export const apiRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 180,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Rate limit exceeded. Please slow down." },
+});
+
+export function getCookieOptions() {
+  const isProd = env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
+/**
+ * Verifies HttpOnly session cookie against MongoDB Session + explicit expiration check.
+ */
+export async function requireAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const rawToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+    if (!rawToken) {
+      res.status(401).json({ error: "Authentication required." });
+      return;
+    }
+
+    const tokenHash = hashToken(rawToken);
+    const now = new Date();
+    const session = await Session.findOne({
+      tokenHash,
+      revokedAt: { $exists: false },
+      expiresAt: { $gt: now },
+    });
+
+    if (!session) {
+      res.status(401).json({ error: "Session expired or invalid." });
+      return;
+    }
+
+    const user = await User.findById(session.userId);
+    if (!user) {
+      res.status(401).json({ error: "User account not found." });
+      return;
+    }
+
+    req.user = user;
+    req.sessionId = String(session._id);
+    next();
+  } catch {
+    res.status(500).json({ error: "Authentication check failed." });
+  }
+}
+
+/**
+ * Lightweight Origin/Referer check for cookie-authenticated mutations (CSRF mitigation).
+ */
+export function requireTrustedOrigin(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") {
+    next();
+    return;
+  }
+  const origin = req.headers.origin;
+  if (origin) {
+    const allowed = new Set([
+      env.APP_URL,
+      "http://localhost:3000",
+      "http://localhost:3001",
+    ]);
+    if (!allowed.has(origin)) {
+      res.status(403).json({ error: "Untrusted request origin." });
+      return;
+    }
+  }
+  next();
+}

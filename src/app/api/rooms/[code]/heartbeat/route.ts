@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { sanitizeRoom, touchMemberHeartbeat } from "@/lib/roomStore";
+import { hydrateRoomFromDb, persistRoomToDb, sanitizeRoom, touchMemberHeartbeat } from "@/lib/roomStore";
 
 export async function POST(
   req: Request,
@@ -11,9 +11,11 @@ export async function POST(
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const offline = Boolean(body.offline);
 
+  await hydrateRoomFromDb(code);
   const room = touchMemberHeartbeat(code, token, memberId, offline);
   if (!room) {
     return NextResponse.json({ ok: false }, { status: 404 });
   }
+  await persistRoomToDb(room);
   return NextResponse.json({ ok: true, room: sanitizeRoom(room) });
 }

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getRoom, updateRoomState, sanitizeRoom } from "@/lib/roomStore";
+import { hydrateRoomFromDb, persistRoomToDb, updateRoomState, sanitizeRoom } from "@/lib/roomStore";
 
 export async function POST(
   req: Request,
   context: { params: Promise<{ code: string }> }
 ) {
   const { code } = await context.params;
-  const existing = getRoom(code);
+  const existing = await hydrateRoomFromDb(code);
   if (existing?.ended) {
     return NextResponse.json(
       {
@@ -36,5 +36,6 @@ export async function POST(
     return NextResponse.json({ error: "Unable to update room." }, { status: 400 });
   }
 
+  await persistRoomToDb(result.room);
   return NextResponse.json({ room: sanitizeRoom(result.room) });
 }

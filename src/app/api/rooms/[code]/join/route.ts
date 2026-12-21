@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { joinRoom, sanitizeRoom } from "@/lib/roomStore";
+import { hydrateRoomFromDb, joinRoom, persistRoomToDb, sanitizeRoom } from "@/lib/roomStore";
 
 export async function POST(
   req: Request,
@@ -11,6 +11,7 @@ export async function POST(
   const displayName = typeof body.displayName === "string" ? body.displayName : "";
   const memberId = typeof body.memberId === "string" ? body.memberId : undefined;
 
+  await hydrateRoomFromDb(code);
   const result = joinRoom(code, token, displayName, memberId);
 
   if (result.status === "not_found") {
@@ -35,6 +36,7 @@ export async function POST(
     return NextResponse.json({ error: "Unable to join room." }, { status: 400 });
   }
 
+  await persistRoomToDb(result.room);
   return NextResponse.json({
     room: sanitizeRoom(result.room),
     memberId: result.memberId,

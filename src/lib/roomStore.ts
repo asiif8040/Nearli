@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { getRoomsCollection, isMongoConfigured } from "@/lib/mongodb";
 import type { ExperienceMode } from "@/data/catalog";
 import type { LudoGameState } from "@/lib/ludoEngine";
 import type { TicTacToeState } from "@/lib/ticTacToeEngine";
@@ -346,6 +347,41 @@ export function touchMemberHeartbeat(
   member.lastSeenAt = Date.now();
   member.explicitOffline = offline;
   return room;
+}
+
+export async function hydrateRoomFromDb(code: string): Promise<RoomRecord | null> {
+  const upper = code.toUpperCase();
+  const cached = getRoom(upper);
+  if (cached) return cached;
+  if (!isMongoConfigured()) return null;
+
+  try {
+    const col = await getRoomsCollection();
+    if (!col) return null;
+    const doc = await col.findOne({ code: upper });
+    if (!doc) return null;
+    if (doc.expiresAt <= Date.now()) {
+      await col.deleteOne({ code: upper }).catch(() => {});
+      return null;
+    }
+    const { _id, ...clean } = doc as RoomRecord & { _id?: unknown };
+    void _id;
+    rooms.set(upper, clean);
+    return clean;
+  } catch {
+    return null;
+  }
+}
+
+export async function persistRoomToDb(room: RoomRecord): Promise<void> {
+  if (!isMongoConfigured()) return;
+  try {
+    const col = await getRoomsCollection();
+    if (!col) return;
+    await col.updateOne({ code: room.code }, { $set: room }, { upsert: true });
+  } catch {
+    // non-fatal fallback if DB temporarily unreachable
+  }
 }
 
 export function sanitizeRoom(room: RoomRecord) {
