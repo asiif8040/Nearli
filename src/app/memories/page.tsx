@@ -7,6 +7,7 @@ import {
   MeetingCountdownTool,
   OpenWhenLettersTool,
 } from "@/components/experiences/CountdownAndLetters";
+import { RequirePrivateRoom } from "@/components/room/RequirePrivateRoom";
 
 export const metadata: Metadata = {
   title: "Shared Memories Studio",
@@ -16,6 +17,10 @@ export const metadata: Metadata = {
 
 export default function MemoriesPage() {
   return (
+    <RequirePrivateRoom
+      activityName="Shared Memories Studio"
+      description="Your Photobooth, shared scrapbook, countdowns, and Open When letters unlock inside your private two-person room."
+    >
     <div className="pt-28 pb-20 sm:pt-36">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="max-w-2xl space-y-3">
@@ -54,5 +59,6 @@ export default function MemoriesPage() {
         <OpenWhenLettersTool />
       </div>
     </div>
+    </RequirePrivateRoom>
   );
 }

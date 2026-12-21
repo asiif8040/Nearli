@@ -1,19 +1,15 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
-import {
-  motion,
-  AnimatePresence,
-  useScroll,
-  useTransform,
-} from "framer-motion";
-import { ArrowUpRight, Plus, Minus, Camera, PenTool, BookOpen, Calendar, Mail } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { ArrowUpRight, Plus, Minus } from "lucide-react";
 import { FAQ_ITEMS } from "@/data/catalog";
-import { cn } from "@/lib/utils";
-import { SwissDateWheel } from "./SwissDateWheel";
 import { PlayTogetherWheel } from "./PlayTogetherWheel";
 import { TwoCitiesMerge } from "./TwoCitiesMerge";
+import { MemoriesShowcase } from "./MemoriesShowcase";
+import { VirtualDatesShowcase } from "./VirtualDatesShowcase";
+import { DrawTogetherShowcase as DrawTogetherSection } from "./DrawTogetherShowcase";
 
 function Eyebrow({ num, label }: { num: string; label: string }) {
   return (
@@ -40,288 +36,24 @@ export function PopularGamesSection() {
 }
 
 /* ---------------------------------------------------
- * 03 — VIRTUAL DATES (Signature Spinning Wheel)
+ * 03 — VIRTUAL DATES (Signature Spinning Wheel + Illustrated Cards)
  * --------------------------------------------------- */
 export function VirtualDatesSection() {
-  return (
-    <section
-      id="date-wheel"
-      className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-soft-nude/40"
-    >
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 items-center gap-14 lg:grid-cols-12">
-          <div className="lg:col-span-5 space-y-6">
-            <Eyebrow num="03" label="Virtual Dates" />
-            <motion.h2
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.6 }}
-              className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.035em] leading-[1.03] text-espresso"
-            >
-              Let chance plan tonight.
-            </motion.h2>
-            <p className="text-base text-muted-brown max-w-sm leading-relaxed">
-              Spin for an instant date idea — from movie nights to deep conversations.
-            </p>
-
-            <div className="pt-4 border-t border-sand/80 grid grid-cols-2 gap-y-2.5 gap-x-4 text-xs font-medium text-espresso/85">
-              {[
-                "Movie Night",
-                "Ask Each Other",
-                "Play a Game",
-                "Virtual Dinner",
-                "Random Challenge",
-                "Memory Time",
-                "Deep Conversation",
-                "Surprise Activity",
-              ].map((item) => (
-                <span key={item} className="flex items-center gap-2">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#C91670]" />
-                  {item}
-                </span>
-              ))}
-            </div>
-
-            <div className="pt-2">
-              <Link
-                href="/virtual-dates"
-                className="group inline-flex items-center gap-2 border-b border-espresso pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso"
-              >
-                <span>Open Date Studio</span>
-                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </Link>
-            </div>
-          </div>
-
-          <div className="lg:col-span-7 flex justify-center">
-            <SwissDateWheel />
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+  return <VirtualDatesShowcase />;
 }
 
 /* ---------------------------------------------------
- * 04 — SHARED MEMORIES (Parallax Collage)
+ * 04 — SHARED MEMORIES (Interactive Illustrated Showcase)
  * --------------------------------------------------- */
 export function SharedMemoriesSection() {
-  const ref = useRef<HTMLElement | null>(null);
-  const { scrollYProgress } = useScroll({
-    target: ref,
-    offset: ["start end", "end start"],
-  });
-
-  const colAY = useTransform(scrollYProgress, [0, 1], [32, -28]);
-  const colBY = useTransform(scrollYProgress, [0, 1], [-18, 30]);
-
-  const items = [
-    { icon: Camera, title: "Photobooth", meta: "Camera & frames", href: "/memories#photobooth", bg: "bg-pure-white" },
-    { icon: BookOpen, title: "Scrapbook", meta: "Notes & photos", href: "/memories#scrapbook", bg: "bg-soft-nude" },
-    { icon: Calendar, title: "Countdown", meta: "Next reunion", href: "/memories#countdown", bg: "bg-soft-lavender/50" },
-    { icon: Mail, title: "Open When", meta: "Sealed letters", href: "/memories#letters", bg: "bg-dusty-rose/40" },
-  ];
-
-  return (
-    <section
-      ref={ref}
-      className="py-20 sm:py-28 lg:py-32 border-b border-sand/60 bg-warm-ivory overflow-hidden"
-    >
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 gap-14 lg:grid-cols-12 items-center">
-          <div className="lg:col-span-5 space-y-5">
-            <Eyebrow num="04" label="Memories" />
-            <motion.h2
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.6 }}
-              className="font-display text-4xl sm:text-5xl lg:text-[3.5rem] font-semibold tracking-[-0.035em] leading-[1.03] text-espresso"
-            >
-              Keep what matters.
-            </motion.h2>
-            <p className="text-base text-muted-brown max-w-sm leading-relaxed">
-              Snapshots, notes, reunion countdowns, and sealed letters — saved privately on your device.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/memories"
-                className="group inline-flex items-center gap-2 rounded-full bg-[#C91670] px-6 py-3 text-xs font-medium uppercase tracking-[0.14em] text-pure-white shadow-[0_10px_24px_-12px_rgba(201,22,112,0.6)] transition hover:bg-[#A6115B]"
-              >
-                <span>Open Studio</span>
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Parallax Editorial Collage */}
-          <div className="lg:col-span-7 grid grid-cols-2 gap-5 sm:gap-7">
-            <motion.div style={{ y: colAY }} className="space-y-5 sm:space-y-7 pt-6">
-              {items.slice(0, 2).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.title}
-                    href={item.href}
-                    className={cn(
-                      "group block border border-sand p-6 sm:p-8 aspect-[4/5] flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-editorial",
-                      item.bg
-                    )}
-                  >
-                    <Icon className="h-6 w-6 text-espresso/80 transition-transform duration-300 group-hover:scale-110" />
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-brown">
-                        {item.meta}
-                      </p>
-                      <h3 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-espresso">
-                        {item.title}
-                      </h3>
-                    </div>
-                  </Link>
-                );
-              })}
-            </motion.div>
-
-            <motion.div style={{ y: colBY }} className="space-y-5 sm:space-y-7">
-              {items.slice(2, 4).map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.title}
-                    href={item.href}
-                    className={cn(
-                      "group block border border-sand p-6 sm:p-8 aspect-[4/5] flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-editorial",
-                      item.bg
-                    )}
-                  >
-                    <Icon className="h-6 w-6 text-espresso/80 transition-transform duration-300 group-hover:scale-110" />
-                    <div>
-                      <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-brown">
-                        {item.meta}
-                      </p>
-                      <h3 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-espresso">
-                        {item.title}
-                      </h3>
-                    </div>
-                  </Link>
-                );
-              })}
-            </motion.div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+  return <MemoriesShowcase />;
 }
 
 /* ---------------------------------------------------
- * 05 — DRAW TOGETHER (Animated SVG Brush Strokes)
+ * 05 — DRAW TOGETHER (Interactive Shared Sketchbook)
  * --------------------------------------------------- */
 export function DrawTogetherShowcase() {
-  return (
-    <section className="py-20 sm:py-28 border-b border-sand/60 bg-pure-white">
-      <div className="mx-auto max-w-[1400px] px-5 sm:px-8 lg:px-12">
-        <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-7 order-2 lg:order-1">
-            <div className="relative border border-sand bg-warm-ivory p-6 sm:p-10 aspect-[16/9] flex items-center justify-center overflow-hidden">
-              <span className="absolute top-4 left-4 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-brown">
-                Live sketch preview
-              </span>
-              <svg
-                viewBox="0 0 600 260"
-                fill="none"
-                className="w-full h-full max-w-xl"
-                aria-label="Animated continuous line sketch showing two linked silhouettes and an arc"
-              >
-                {/* Continuous expressive stroke 1 */}
-                <motion.path
-                  d="M 80 190 C 120 90, 210 70, 250 140 C 280 190, 340 60, 410 110 C 460 145, 500 120, 525 85"
-                  stroke="#302823"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0 }}
-                  whileInView={{ pathLength: 1 }}
-                  viewport={{ once: true, amount: 0.4 }}
-                  transition={{ duration: 1.8, ease: "easeInOut" }}
-                />
-                {/* Dusty rose accent stroke */}
-                <motion.path
-                  d="M 150 205 Q 300 40 455 188"
-                  stroke="#D8AAA5"
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0 }}
-                  whileInView={{ pathLength: 1 }}
-                  viewport={{ once: true, amount: 0.4 }}
-                  transition={{ duration: 1.5, delay: 0.5, ease: "easeInOut" }}
-                />
-                {/* Soft lavender circle flourish */}
-                <motion.circle
-                  cx="300"
-                  cy="92"
-                  r="22"
-                  stroke="#AA9788"
-                  strokeWidth="1.6"
-                  strokeDasharray="3 5"
-                  initial={{ pathLength: 0, opacity: 0 }}
-                  whileInView={{ pathLength: 1, opacity: 1 }}
-                  viewport={{ once: true, amount: 0.4 }}
-                  transition={{ duration: 1.1, delay: 0.9 }}
-                />
-                <motion.circle
-                  cx="80"
-                  cy="190"
-                  r="5"
-                  fill="#302823"
-                  initial={{ scale: 0 }}
-                  whileInView={{ scale: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: 0.1 }}
-                />
-                <motion.circle
-                  cx="525"
-                  cy="85"
-                  r="5"
-                  fill="#D8AAA5"
-                  initial={{ scale: 0 }}
-                  whileInView={{ scale: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: 1.75 }}
-                />
-              </svg>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 order-1 lg:order-2 space-y-5">
-            <Eyebrow num="05" label="Draw Together" />
-            <motion.h2
-              initial={{ opacity: 0, y: 18 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.4 }}
-              transition={{ duration: 0.6 }}
-              className="font-display text-4xl sm:text-5xl font-semibold tracking-[-0.035em] leading-[1.03] text-espresso"
-            >
-              Sketch something silly.
-            </motion.h2>
-            <p className="text-base text-muted-brown max-w-sm leading-relaxed">
-              Curated colors, smooth brushes, instant PNG save.
-            </p>
-            <div className="pt-2">
-              <Link
-                href="/memories#draw"
-                className="group inline-flex items-center gap-2 border-b border-espresso pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-espresso"
-              >
-                <PenTool className="h-3.5 w-3.5" />
-                <span>Open Canvas</span>
-                <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+  return <DrawTogetherSection />;
 }
 
 /* ---------------------------------------------------

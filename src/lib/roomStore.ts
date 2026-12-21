@@ -3,10 +3,13 @@ import type { ExperienceMode } from "@/data/catalog";
 import type { LudoGameState } from "@/lib/ludoEngine";
 import type { TicTacToeState } from "@/lib/ticTacToeEngine";
 import type { DotsState } from "@/lib/dotsAndBoxesEngine";
+import type { MemoryState } from "@/lib/memoryEngine";
+import type { TwoCastlesState } from "@/lib/twoCastlesEngine";
 
 export interface RoomMember {
   id: string;
   name: string;
+  city?: string;
   joinedAt: number;
   lastSeenAt: number;
 }
@@ -40,6 +43,8 @@ export interface RoomRecord {
   ludoState?: LudoGameState;
   ticTacToeState?: TicTacToeState;
   dotsState?: DotsState;
+  memoryState?: MemoryState;
+  twoCastlesState?: TwoCastlesState;
   activeActivity: string;
 }
 
@@ -80,7 +85,11 @@ export function verifyToken(expected: string, provided: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function createRoom(mode: ExperienceMode, creatorName: string): {
+export function createRoom(
+  mode: ExperienceMode,
+  creatorName: string,
+  creatorCity?: string
+): {
   room: RoomRecord;
   memberId: string;
 } {
@@ -93,6 +102,7 @@ export function createRoom(mode: ExperienceMode, creatorName: string): {
   const memberId = crypto.randomBytes(12).toString("hex");
   const inviteToken = crypto.randomBytes(18).toString("base64url");
   const cleanName = creatorName.trim().slice(0, 28) || "Host";
+  const cleanCity = creatorCity?.trim().slice(0, 32) || undefined;
 
   const room: RoomRecord = {
     code,
@@ -104,6 +114,7 @@ export function createRoom(mode: ExperienceMode, creatorName: string): {
       {
         id: memberId,
         name: cleanName,
+        city: cleanCity,
         joinedAt: now,
         lastSeenAt: now,
       },

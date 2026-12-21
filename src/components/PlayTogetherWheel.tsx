@@ -10,6 +10,7 @@ import {
 } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import { GAMES_CATALOG } from "@/data/catalog";
+import { GameThumbnail } from "./GameThumbnail";
 import { cn } from "@/lib/utils";
 
 const TONE_BG = [
@@ -197,10 +198,8 @@ export function PlayTogetherWheel() {
                           </span>
                         </div>
 
-                        <div className="my-4 flex items-center justify-center">
-                          <span className="text-6xl transition-transform duration-500 ease-out group-hover:scale-110 group-hover:-rotate-3">
-                            {game.emoji}
-                          </span>
+                        <div className="my-3 h-40 w-full overflow-hidden rounded-xl border border-current/10">
+                          <GameThumbnail slug={game.slug} />
                         </div>
 
                         <div className="flex items-end justify-between gap-3 pt-4 border-t border-current/12">
@@ -274,7 +273,9 @@ export function PlayTogetherWheel() {
                     <span>0{idx + 1}</span>
                     <span>{game.duration}</span>
                   </div>
-                  <div className="text-center text-5xl">{game.emoji}</div>
+                  <div className="my-2 h-28 w-full overflow-hidden rounded-xl border border-current/10">
+                    <GameThumbnail slug={game.slug} />
+                  </div>
                   <div className="pt-3 border-t border-current/12 flex items-end justify-between">
                     <div>
                       <h3 className={cn("font-display text-lg font-semibold", isDark ? "text-warm-ivory" : "text-espresso")}>
@@ -321,8 +322,8 @@ export function PlayTogetherWheel() {
                     {game.duration}
                   </span>
                 </div>
-                <div className="my-5 flex items-center justify-center text-5xl">
-                  {game.emoji}
+                <div className="my-3 h-36 w-full overflow-hidden rounded-xl border border-current/10">
+                  <GameThumbnail slug={game.slug} />
                 </div>
                 <div className="flex items-end justify-between pt-4 border-t border-current/12">
                   <div>

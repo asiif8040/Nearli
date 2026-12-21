@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowUpRight, RotateCw, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowUpRight, RotateCw, Volume2, VolumeX, X, Heart, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface WheelSlice {
@@ -128,8 +128,15 @@ export function SwissDateWheel() {
 
     if (soundOn) playSubtleChime(390, 0.09);
 
-    // Pick winner mathematically, then compute exact rotation to align its center with top pointer (0 deg)
-    const winningIndex = Math.floor(Math.random() * count);
+    // Unbiased cryptographically random winning slice
+    let winningIndex = 0;
+    if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+      const buf = new Uint32Array(1);
+      crypto.getRandomValues(buf);
+      winningIndex = buf[0] % count;
+    } else {
+      winningIndex = Math.floor(Math.random() * count);
+    }
     const sliceCenterAngle = winningIndex * sliceAngle + sliceAngle / 2;
     const targetMod = (360 - sliceCenterAngle) % 360;
     const currentMod = ((rotation % 360) + 360) % 360;
@@ -151,19 +158,56 @@ export function SwissDateWheel() {
     <div className="relative flex flex-col items-center gap-7">
       {/* Wheel Stage */}
       <div className="relative h-[300px] w-[300px] sm:h-[380px] sm:w-[380px] lg:h-[420px] lg:w-[420px]">
-        {/* Architectural outer ring */}
+        {/* Layered outer 3D rim rings + soft glow when spinning/landed */}
         <div
           aria-hidden="true"
-          className="absolute -inset-2.5 rounded-full border border-sand/80"
+          className={cn(
+            "absolute -inset-4 rounded-full border border-sand/60 transition-shadow duration-700",
+            spinning || winner
+              ? "shadow-[0_0_55px_-12px_rgba(201,22,112,0.34)]"
+              : "shadow-[0_28px_60px_-34px_rgba(48,40,35,0.32)]"
+          )}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute -inset-2 rounded-full border-2 border-[#FFFDF9] bg-soft-nude/45 shadow-inner"
         />
 
-        {/* Decorative Top Pointer */}
+        {/* Delicate floating mini hearts around the wheel */}
+        <motion.span
+          aria-hidden="true"
+          animate={{ y: [0, -7, 0], opacity: [0.55, 0.95, 0.55] }}
+          transition={{ duration: 4.2, repeat: Infinity, ease: "easeInOut" }}
+          className="pointer-events-none hidden sm:flex absolute -left-7 top-[22%] text-[#C91670]"
+        >
+          <Heart className="h-4 w-4 fill-current" />
+        </motion.span>
+        <motion.span
+          aria-hidden="true"
+          animate={{ y: [0, -6, 0], opacity: [0.45, 0.9, 0.45] }}
+          transition={{ duration: 3.6, delay: 0.9, repeat: Infinity, ease: "easeInOut" }}
+          className="pointer-events-none hidden sm:flex absolute -right-6 top-[28%] text-[#E98AB8]"
+        >
+          <Sparkles className="h-4 w-4" />
+        </motion.span>
+        <motion.span
+          aria-hidden="true"
+          animate={{ y: [0, 6, 0], opacity: [0.4, 0.85, 0.4] }}
+          transition={{ duration: 4.6, delay: 1.4, repeat: Infinity, ease: "easeInOut" }}
+          className="pointer-events-none hidden sm:flex absolute -right-4 bottom-[18%] text-[#C91670]/75"
+        >
+          <Heart className="h-3.5 w-3.5 fill-current" />
+        </motion.span>
+
+        {/* Heart-detailed Top Pointer */}
         <div
           aria-hidden="true"
-          className="absolute -top-4 left-1/2 z-20 -translate-x-1/2 flex flex-col items-center"
+          className="absolute -top-6 left-1/2 z-20 -translate-x-1/2 flex flex-col items-center drop-shadow-sm"
         >
-          <span className="h-2.5 w-2.5 rounded-full bg-[#C91670]" />
-          <span className="-mt-0.5 h-0 w-0 border-l-[9px] border-r-[9px] border-t-[18px] border-l-transparent border-r-transparent border-t-[#C91670]" />
+          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#C91670] text-pure-white shadow-sm">
+            <Heart className="h-2.5 w-2.5 fill-current" />
+          </span>
+          <span className="-mt-0.5 h-0 w-0 border-l-[8px] border-r-[8px] border-t-[16px] border-l-transparent border-r-transparent border-t-[#C91670]" />
         </div>
 
         {/* SVG Wheel */}
@@ -237,9 +281,9 @@ export function SwissDateWheel() {
           type="button"
           onClick={spinWheel}
           disabled={spinning}
-          className="inline-flex items-center gap-2 rounded-full bg-[#C91670] px-7 py-3 text-xs font-medium uppercase tracking-[0.14em] text-pure-white transition hover:bg-[#A6115B] disabled:opacity-60"
+          className="group inline-flex items-center gap-2 rounded-full bg-[#C91670] px-7 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-pure-white shadow-[0_12px_28px_-12px_rgba(201,22,112,0.7)] transition-all hover:-translate-y-0.5 hover:bg-[#A6115B] hover:shadow-[0_16px_32px_-12px_rgba(201,22,112,0.85)] disabled:opacity-60 cursor-pointer"
         >
-          <RotateCw className={cn("h-3.5 w-3.5", spinning && "animate-spin")} />
+          <RotateCw className={cn("h-3.5 w-3.5 transition-transform duration-300", spinning ? "animate-spin" : "group-hover:rotate-90")} />
           <span>{spinning ? "Spinning" : winner ? "Spin Again" : "Spin the Wheel"}</span>
         </button>
 

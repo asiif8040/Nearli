@@ -7,8 +7,9 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const mode: ExperienceMode = body.mode === "friends" ? "friends" : "couple";
     const displayName = typeof body.displayName === "string" ? body.displayName : "";
+    const city = typeof body.city === "string" ? body.city : undefined;
 
-    const { room, memberId } = createRoom(mode, displayName);
+    const { room, memberId } = createRoom(mode, displayName, city);
 
     return NextResponse.json(
       {

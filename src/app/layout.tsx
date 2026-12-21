@@ -4,6 +4,7 @@ import { MotionConfig } from "framer-motion";
 import "./globals.css";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { RoomSessionProvider } from "@/components/room/RoomSessionContext";
 import { getSiteUrl } from "@/lib/utils";
 
 const grotesk = Plus_Jakarta_Sans({
@@ -74,9 +75,11 @@ export default function RootLayout({
     <html lang="en" className={`${grotesk.variable} ${inter.variable}`}>
       <body className="min-h-screen flex flex-col bg-warm-ivory text-espresso font-sans antialiased">
         <MotionConfig reducedMotion="user">
-          <Header />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <RoomSessionProvider>
+            <Header />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </RoomSessionProvider>
         </MotionConfig>
       </body>
     </html>

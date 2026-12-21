@@ -20,6 +20,7 @@ import { GAMES_CATALOG, type ExperienceMode } from "@/data/catalog";
 import { cn } from "@/lib/utils";
 import { GamePlayerClient } from "@/components/games/GamePlayerClient";
 import { FloatingVideoCall } from "./FloatingVideoCall";
+import { useRoomSession } from "./RoomSessionContext";
 
 interface Member {
   id: string;
@@ -52,6 +53,7 @@ export function RoomClient({
   code: string;
   token: string;
 }) {
+  const { saveSession } = useRoomSession();
   const [room, setRoom] = useState<RoomState | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [joinName, setJoinName] = useState("");
@@ -87,8 +89,17 @@ export function RoomClient({
         // ignore
       }
       if (storedMember && data.room.members.some((m: Member) => m.id === storedMember)) {
+        const me = data.room.members.find((m: Member) => m.id === storedMember);
         setMemberId(storedMember);
         setNeedsJoin(false);
+        saveSession({
+          code: data.room.code,
+          inviteToken: token,
+          memberId: storedMember,
+          memberName: me?.name || "Member",
+          mode: data.room.mode,
+          memberCount: data.room.members.length,
+        });
       } else {
         setNeedsJoin(true);
       }
@@ -97,7 +108,7 @@ export function RoomClient({
       setError("Connection error while checking this room.");
       setLoading(false);
     }
-  }, [code, token, storageKey]);
+  }, [code, token, storageKey, saveSession]);
 
   useEffect(() => {
     if (!token) {
@@ -404,6 +415,26 @@ export function RoomClient({
                     ? {
                         roomCode: room.code,
                         inviteToken: token,
+                        memberId,
+                        mySlot: room.members[0]?.id === memberId ? 0 : 1,
+                      }
+                    : undefined
+                }
+                memoryMultiplayer={
+                  activeGame.slug === "memory-challenge" && memberId
+                    ? {
+                        roomCode: room.code,
+                        inviteToken: token,
+                        memberId,
+                        mySlot: room.members[0]?.id === memberId ? 0 : 1,
+                      }
+                    : undefined
+                }
+                castlesMultiplayer={
+                  activeGame.slug === "two-castles" && memberId
+                    ? {
+                        roomCode: room.code,
+                        token,
                         memberId,
                         mySlot: room.members[0]?.id === memberId ? 0 : 1,
                       }

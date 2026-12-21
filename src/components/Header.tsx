@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
+import { useRoomSession } from "./room/RoomSessionContext";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -34,6 +35,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export function Header() {
   const pathname = usePathname();
+  const { session, getRoomHref } = useRoomSession();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDrop, setOpenDrop] = useState<string | null>(null);
@@ -155,10 +157,13 @@ export function Header() {
           {/* Primary Action */}
           <div className="hidden lg:flex items-center">
             <Link
-              href="/start"
+              href={session ? getRoomHref() : "/start"}
               className="group inline-flex items-center gap-2 rounded-full bg-[#C91670] px-5 py-2.5 text-[12.5px] font-medium tracking-[0.03em] text-pure-white shadow-[0_10px_24px_-12px_rgba(201,22,112,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#A6115B] active:scale-[0.98]"
             >
-              <span>Start Together</span>
+              {session && (
+                <span className="h-1.5 w-1.5 rounded-full bg-[#A9E8EE] animate-pulse" />
+              )}
+              <span>{session ? "Enter Your Room" : "Start Together"}</span>
               <ArrowUpRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
           </div>
