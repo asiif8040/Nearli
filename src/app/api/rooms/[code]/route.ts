@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getRoom, sanitizeRoom, verifyToken } from "@/lib/roomStore";
+import { getRoom, sanitizeRoom, touchMemberHeartbeat, verifyToken } from "@/lib/roomStore";
 
 export async function GET(
   req: Request,
@@ -8,6 +8,7 @@ export async function GET(
   const { code } = await context.params;
   const { searchParams } = new URL(req.url);
   const token = searchParams.get("token") || "";
+  const memberId = searchParams.get("memberId") || "";
 
   const room = getRoom(code);
   if (!room) {
@@ -25,6 +26,10 @@ export async function GET(
   }
   if (!verifyToken(room.inviteToken, token)) {
     return NextResponse.json({ error: "Invalid invitation token." }, { status: 403 });
+  }
+
+  if (memberId) {
+    touchMemberHeartbeat(code, token, memberId, false);
   }
 
   return NextResponse.json({ room: sanitizeRoom(room) });

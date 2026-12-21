@@ -19,6 +19,10 @@ import {
   MoreVertical,
   LogOut,
   Power,
+  Palette,
+  BookOpen,
+  Compass,
+  MessageCircle,
 } from "lucide-react";
 import { GAMES_CATALOG, type ExperienceMode } from "@/data/catalog";
 import { cn } from "@/lib/utils";
@@ -29,8 +33,10 @@ import { useRoomSession } from "./RoomSessionContext";
 interface Member {
   id: string;
   name: string;
+  city?: string;
   joinedAt: number;
   lastSeenAt: number;
+  presence?: "online" | "reconnecting" | "offline";
 }
 
 interface Message {
@@ -44,6 +50,7 @@ interface Message {
 interface RoomState {
   code: string;
   mode: ExperienceMode;
+  status?: "waiting" | "active" | "ended";
   ownerId?: string | null;
   ended?: boolean;
   members: Member[];
@@ -67,6 +74,8 @@ export function RoomClient({
   const [needsJoin, setNeedsJoin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [disconnected, setDisconnected] = useState(false);
+  const [rejoining, setRejoining] = useState(false);
   const [roomEnded, setRoomEnded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
@@ -79,9 +88,20 @@ export function RoomClient({
   const storageKey = `nearli_member_${code.toUpperCase()}`;
 
   const fetchRoom = useCallback(async () => {
+    let storedMember: string | null = memberId;
+    if (!storedMember) {
+      try {
+        storedMember = sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey);
+      } catch {
+        // ignore
+      }
+    }
+
     try {
+      const qs = new URLSearchParams({ token });
+      if (storedMember) qs.set("memberId", storedMember);
       const res = await fetch(
-        `/api/rooms/${encodeURIComponent(code)}?token=${encodeURIComponent(token)}`,
+        `/api/rooms/${encodeURIComponent(code)}?${qs.toString()}`,
         { cache: "no-store" }
       );
       const data = await res.json();
@@ -89,6 +109,7 @@ export function RoomClient({
         setInCall(false);
         clearSession();
         setRoomEnded(true);
+        setDisconnected(false);
         setLoading(false);
         return;
       }
@@ -99,15 +120,16 @@ export function RoomClient({
       }
       setRoom(data.room);
       setError(null);
+      setDisconnected(false);
 
-      let storedMember: string | null = null;
-      try {
-        storedMember = sessionStorage.getItem(storageKey);
-      } catch {
-        // ignore
-      }
       if (storedMember && data.room.members.some((m: Member) => m.id === storedMember)) {
         const me = data.room.members.find((m: Member) => m.id === storedMember);
+        try {
+          sessionStorage.setItem(storageKey, storedMember);
+          localStorage.setItem(storageKey, storedMember);
+        } catch {
+          // ignore
+        }
         setMemberId(storedMember);
         setNeedsJoin(false);
         saveSession({
@@ -115,6 +137,7 @@ export function RoomClient({
           inviteToken: token,
           memberId: storedMember,
           memberName: me?.name || "Member",
+          city: me?.city,
           mode: data.room.mode,
           memberCount: data.room.members.length,
         });
@@ -123,17 +146,50 @@ export function RoomClient({
       }
       setLoading(false);
     } catch {
-      setError("Connection error while checking this room.");
+      if (room) {
+        setDisconnected(true);
+      } else {
+        setError("Connection error while checking this room.");
+      }
       setLoading(false);
     }
-  }, [code, token, storageKey, saveSession, clearSession]);
+  }, [code, token, storageKey, memberId, room, saveSession, clearSession]);
+
+  // Send immediate offline beacon when tab closes so partner sees Offline right away
+  useEffect(() => {
+    if (!memberId) return;
+    const onPageHide = () => {
+      if (navigator.sendBeacon) {
+        const blob = new Blob(
+          [JSON.stringify({ token, memberId, offline: true })],
+          { type: "application/json" }
+        );
+        navigator.sendBeacon(`/api/rooms/${encodeURIComponent(code)}/heartbeat`, blob);
+      }
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, [code, token, memberId]);
 
   const isOwner = Boolean(room && memberId && (room.ownerId ? room.ownerId === memberId : room.members[0]?.id === memberId));
 
-  const handleLeaveRoom = () => {
+  const handleLeaveRoom = async () => {
     setMenuOpen(false);
     setInCall(false);
+    if (memberId) {
+      await fetch(`/api/rooms/${encodeURIComponent(code)}/heartbeat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, memberId, offline: true }),
+      }).catch(() => {});
+    }
     router.push("/");
+  };
+
+  const handleRejoin = async () => {
+    setRejoining(true);
+    await fetchRoom();
+    setRejoining(false);
   };
 
   const handleConfirmEndRoom = async () => {
@@ -207,6 +263,7 @@ export function RoomClient({
       }
       try {
         sessionStorage.setItem(storageKey, data.memberId);
+        localStorage.setItem(storageKey, data.memberId);
       } catch {
         // ignore
       }
@@ -303,13 +360,10 @@ export function RoomClient({
           <Heart className="h-7 w-7 fill-current" />
         </span>
         <h2 className="font-display text-2xl sm:text-3xl font-semibold text-espresso">
-          Room Ended
+          Your room has closed, but your memories stay with you. ❤️
         </h2>
         <p className="text-sm text-muted-brown leading-relaxed">
-          This little world has come to an end for now. But you can always create another one together. ❤️
-        </p>
-        <p className="text-[11px] text-taupe">
-          Your saved artwork and memories remain safely stored on your device.
+          This little world has come to an end for now. Your saved artwork, photos, and scrapbook entries remain safely stored on your device.
         </p>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
           <Link
@@ -419,9 +473,27 @@ export function RoomClient({
               {room.members.length === 2 ? "Connected" : "Waiting for partner"}
             </span>
           </div>
-          <p className="text-xs text-muted">
-            Inside: {room.members.map((m) => m.name).join(" & ")}
-          </p>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+            {room.members.map((m) => {
+              const p = m.presence || "online";
+              return (
+                <span key={m.id} className="inline-flex items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "h-2 w-2 rounded-full",
+                      p === "online" && "bg-emerald-500",
+                      p === "reconnecting" && "bg-amber-500 animate-pulse",
+                      p === "offline" && "bg-stone-400"
+                    )}
+                  />
+                  <span className="font-medium text-espresso">{m.name}</span>
+                  <span className="text-[10px] capitalize text-muted-brown">
+                    ({p === "reconnecting" ? "Reconnecting..." : p})
+                  </span>
+                </span>
+              );
+            })}
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -444,8 +516,19 @@ export function RoomClient({
             className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-ivory px-4 py-2 text-xs font-semibold text-plum hover:bg-blush/50"
           >
             {copied ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copied ? "Copied!" : "Copy Invite Link"}</span>
+            <span>{copied ? "Invite link copied!" : "Copy Invite Link"}</span>
           </button>
+          <a
+            href={`https://wa.me/?text=${encodeURIComponent(
+              `Join our private NEARLI room: ${getInviteUrl()}`
+            )}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>WhatsApp</span>
+          </a>
           <button
             type="button"
             onClick={shareInvite}
@@ -528,6 +611,56 @@ export function RoomClient({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Disconnection / Rejoin Recovery Overlay */}
+      {disconnected && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-espresso/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl border border-sand bg-warm-ivory p-7 text-center space-y-4 shadow-2xl">
+            <h3 className="font-display text-2xl font-semibold text-espresso">
+              Looks like the connection slipped away.
+            </h3>
+            <p className="text-sm text-muted-brown">
+              Don&apos;t worry, your little world is still here.
+            </p>
+            <button
+              type="button"
+              disabled={rejoining}
+              onClick={() => void handleRejoin()}
+              className="w-full rounded-full bg-[#C91670] py-3 text-sm font-semibold text-pure-white hover:bg-[#A6115B] disabled:opacity-60"
+            >
+              {rejoining ? "Reconnecting..." : "Rejoin Room"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Room Lobby Banner: Waiting vs Together */}
+      {room.members.length < 2 ? (
+        <div className="rounded-[28px] border border-[#E98AB8]/70 bg-gradient-to-r from-[#FFFDF9] via-[#FBF0F5] to-[#F7F3ED] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#C91670] text-pure-white font-display text-lg font-bold">
+              {room.members[0]?.name.slice(0, 1).toUpperCase()}
+            </div>
+            <div className="h-[1px] w-8 border-t-2 border-dashed border-[#C91670]/50" />
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-dashed border-[#E98AB8] bg-pure-white text-[#C91670] animate-pulse">
+              <Heart className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="font-display text-base font-semibold text-espresso">
+                Waiting for your person...
+              </p>
+              <p className="text-xs text-muted-brown">
+                Share the invite link or send via WhatsApp so they can join your slot.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 px-5 py-3 flex items-center justify-between text-xs font-semibold text-emerald-900">
+          <span>You&apos;re together now. Let the fun begin! ❤️</span>
+          <span className="font-mono text-[11px] text-emerald-700">Room {room.code} Active</span>
         </div>
       )}
 
@@ -651,6 +784,44 @@ export function RoomClient({
                 >
                   Shared Canvas →
                 </Link>
+              </div>
+              {/* Studio & Experience Shortcuts (Same Room, Zero Re-creation) */}
+              <div className="pt-3 border-t border-sand/70 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-brown">
+                  Studios &amp; Experiences (Same Room)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <Link
+                    href="/art-studio"
+                    className="flex items-center gap-2.5 rounded-2xl border border-sand bg-warm-ivory/70 p-3.5 hover:border-[#C91670] transition"
+                  >
+                    <Palette className="h-4 w-4 text-[#C91670]" />
+                    <div>
+                      <p className="text-xs font-semibold text-espresso">Art Studio</p>
+                      <p className="text-[10px] text-muted-brown">Colour &amp; doodle</p>
+                    </div>
+                  </Link>
+                  <Link
+                    href="/memories"
+                    className="flex items-center gap-2.5 rounded-2xl border border-sand bg-warm-ivory/70 p-3.5 hover:border-[#C91670] transition"
+                  >
+                    <BookOpen className="h-4 w-4 text-[#C91670]" />
+                    <div>
+                      <p className="text-xs font-semibold text-espresso">Memories</p>
+                      <p className="text-[10px] text-muted-brown">Scrapbook &amp; booth</p>
+                    </div>
+                  </Link>
+                  <Link
+                    href="/virtual-dates"
+                    className="flex items-center gap-2.5 rounded-2xl border border-sand bg-warm-ivory/70 p-3.5 hover:border-[#C91670] transition"
+                  >
+                    <Compass className="h-4 w-4 text-[#C91670]" />
+                    <div>
+                      <p className="text-xs font-semibold text-espresso">Virtual Dates</p>
+                      <p className="text-[10px] text-muted-brown">Date ideas &amp; wheel</p>
+                    </div>
+                  </Link>
+                </div>
               </div>
             </div>
           )}

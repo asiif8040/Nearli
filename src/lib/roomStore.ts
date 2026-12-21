@@ -6,12 +6,15 @@ import type { DotsState } from "@/lib/dotsAndBoxesEngine";
 import type { MemoryState } from "@/lib/memoryEngine";
 import type { TwoCastlesState } from "@/lib/twoCastlesEngine";
 
+export type PresenceStatus = "online" | "reconnecting" | "offline";
+
 export interface RoomMember {
   id: string;
   name: string;
   city?: string;
   joinedAt: number;
   lastSeenAt: number;
+  explicitOffline?: boolean;
 }
 
 export interface RoomMessage {
@@ -166,6 +169,7 @@ export function joinRoom(
     const existing = room.members.find((m) => m.id === existingMemberId);
     if (existing) {
       existing.lastSeenAt = now;
+      existing.explicitOffline = false;
       if (displayName.trim()) {
         existing.name = displayName.trim().slice(0, 28);
       }
@@ -320,10 +324,36 @@ export function endRoom(
   return { status: "ended", room };
 }
 
+export function computePresence(member: RoomMember, now = Date.now()): PresenceStatus {
+  if (member.explicitOffline) return "offline";
+  const elapsed = now - member.lastSeenAt;
+  if (elapsed <= 10_000) return "online";
+  if (elapsed <= 28_000) return "reconnecting";
+  return "offline";
+}
+
+export function touchMemberHeartbeat(
+  code: string,
+  token: string,
+  memberId: string,
+  offline = false
+): RoomRecord | null {
+  const room = getRoom(code);
+  if (!room || room.ended) return null;
+  if (!verifyToken(room.inviteToken, token)) return null;
+  const member = room.members.find((m) => m.id === memberId);
+  if (!member) return null;
+  member.lastSeenAt = Date.now();
+  member.explicitOffline = offline;
+  return room;
+}
+
 export function sanitizeRoom(room: RoomRecord) {
+  const now = Date.now();
   return {
     code: room.code,
     mode: room.mode,
+    status: room.ended ? "ended" : room.members.length >= MAX_MEMBERS ? "active" : "waiting",
     createdAt: room.createdAt,
     expiresAt: room.expiresAt,
     ownerId: room.members[0]?.id || null,
@@ -332,8 +362,10 @@ export function sanitizeRoom(room: RoomRecord) {
     members: room.members.map((m) => ({
       id: m.id,
       name: m.name,
+      city: m.city,
       joinedAt: m.joinedAt,
       lastSeenAt: m.lastSeenAt,
+      presence: computePresence(m, now),
     })),
     messages: room.messages,
     activeActivity: room.activeActivity,
