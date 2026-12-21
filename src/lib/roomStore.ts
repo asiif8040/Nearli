@@ -46,6 +46,8 @@ export interface RoomRecord {
   memoryState?: MemoryState;
   twoCastlesState?: TwoCastlesState;
   activeActivity: string;
+  ended?: boolean;
+  endedAt?: number;
 }
 
 const ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -293,12 +295,40 @@ export function pullSignals(
   return { status: "ok", signals: incoming };
 }
 
+export function endRoom(
+  code: string,
+  token: string,
+  memberId: string
+):
+  | { status: "ended"; room: RoomRecord }
+  | { status: "not_found" | "forbidden" } {
+  const room = getRoom(code);
+  if (!room) return { status: "not_found" };
+  // Idempotent: if already ended, allow returning ended state to members
+  if (room.ended) return { status: "ended", room };
+  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+  // Strictly only the room creator (slot 0) can permanently end the room
+  const owner = room.members[0];
+  if (!owner || owner.id !== memberId) return { status: "forbidden" };
+
+  room.ended = true;
+  room.endedAt = Date.now();
+  room.signals = [];
+  room.activeActivity = "lobby";
+  // Invalidate existing invite token so stale links cannot reopen the room
+  room.inviteToken = crypto.randomBytes(24).toString("base64url");
+  return { status: "ended", room };
+}
+
 export function sanitizeRoom(room: RoomRecord) {
   return {
     code: room.code,
     mode: room.mode,
     createdAt: room.createdAt,
     expiresAt: room.expiresAt,
+    ownerId: room.members[0]?.id || null,
+    ended: Boolean(room.ended),
+    endedAt: room.endedAt || null,
     members: room.members.map((m) => ({
       id: m.id,
       name: m.name,

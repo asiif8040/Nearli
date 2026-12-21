@@ -13,6 +13,16 @@ export async function GET(
   if (!room) {
     return NextResponse.json({ error: "Room not found or expired." }, { status: 404 });
   }
+  if (room.ended) {
+    return NextResponse.json(
+      {
+        ended: true,
+        error:
+          "This little world has come to an end for now. But you can always create another one together. ❤️",
+      },
+      { status: 410 }
+    );
+  }
   if (!verifyToken(room.inviteToken, token)) {
     return NextResponse.json({ error: "Invalid invitation token." }, { status: 403 });
   }

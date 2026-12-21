@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Copy,
   Check,
@@ -15,6 +16,9 @@ import {
   AlertCircle,
   Loader2,
   Video,
+  MoreVertical,
+  LogOut,
+  Power,
 } from "lucide-react";
 import { GAMES_CATALOG, type ExperienceMode } from "@/data/catalog";
 import { cn } from "@/lib/utils";
@@ -40,6 +44,8 @@ interface Message {
 interface RoomState {
   code: string;
   mode: ExperienceMode;
+  ownerId?: string | null;
+  ended?: boolean;
   members: Member[];
   messages: Message[];
   activeActivity: string;
@@ -53,13 +59,18 @@ export function RoomClient({
   code: string;
   token: string;
 }) {
-  const { saveSession } = useRoomSession();
+  const router = useRouter();
+  const { saveSession, clearSession } = useRoomSession();
   const [room, setRoom] = useState<RoomState | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [joinName, setJoinName] = useState("");
   const [needsJoin, setNeedsJoin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [roomEnded, setRoomEnded] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmEndOpen, setConfirmEndOpen] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [copied, setCopied] = useState(false);
   const [chatText, setChatText] = useState("");
   const [sending, setSending] = useState(false);
@@ -74,6 +85,13 @@ export function RoomClient({
         { cache: "no-store" }
       );
       const data = await res.json();
+      if (res.status === 410 || data.ended || data.room?.ended) {
+        setInCall(false);
+        clearSession();
+        setRoomEnded(true);
+        setLoading(false);
+        return;
+      }
       if (!res.ok) {
         setError(data.error || "Unable to open this room.");
         setLoading(false);
@@ -108,7 +126,41 @@ export function RoomClient({
       setError("Connection error while checking this room.");
       setLoading(false);
     }
-  }, [code, token, storageKey, saveSession]);
+  }, [code, token, storageKey, saveSession, clearSession]);
+
+  const isOwner = Boolean(room && memberId && (room.ownerId ? room.ownerId === memberId : room.members[0]?.id === memberId));
+
+  const handleLeaveRoom = () => {
+    setMenuOpen(false);
+    setInCall(false);
+    router.push("/");
+  };
+
+  const handleConfirmEndRoom = async () => {
+    if (!room || !memberId || ending) return;
+    setEnding(true);
+    try {
+      const res = await fetch(`/api/rooms/${encodeURIComponent(room.code)}/end`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, memberId }),
+      });
+      if (res.ok || res.status === 410) {
+        setConfirmEndOpen(false);
+        setMenuOpen(false);
+        setInCall(false);
+        clearSession();
+        setRoomEnded(true);
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Only the room creator can end this room.");
+      }
+    } catch {
+      setError("Network error while ending the room.");
+    } finally {
+      setEnding(false);
+    }
+  };
 
   useEffect(() => {
     if (!token) {
@@ -244,6 +296,40 @@ export function RoomClient({
     );
   }
 
+  if (roomEnded) {
+    return (
+      <div className="mx-auto max-w-lg rounded-[32px] border border-sand bg-pure-white p-8 sm:p-10 text-center shadow-editorial space-y-5">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5D5E5] text-[#C91670]">
+          <Heart className="h-7 w-7 fill-current" />
+        </span>
+        <h2 className="font-display text-2xl sm:text-3xl font-semibold text-espresso">
+          Room Ended
+        </h2>
+        <p className="text-sm text-muted-brown leading-relaxed">
+          This little world has come to an end for now. But you can always create another one together. ❤️
+        </p>
+        <p className="text-[11px] text-taupe">
+          Your saved artwork and memories remain safely stored on your device.
+        </p>
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+          <Link
+            href="/start"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#C91670] px-6 py-3 text-sm font-semibold text-pure-white hover:bg-[#A6115B]"
+          >
+            <span>Create New Room</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/"
+            className="w-full sm:w-auto inline-flex items-center justify-center rounded-full border border-sand bg-warm-ivory px-6 py-3 text-sm font-semibold text-espresso hover:border-espresso"
+          >
+            Return Home
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (error) {
     return (
       <div className="mx-auto max-w-lg rounded-[32px] border border-border-warm bg-white p-8 text-center shadow-editorial space-y-4">
@@ -368,8 +454,82 @@ export function RoomClient({
             <Share2 className="h-3.5 w-3.5 text-coral" />
             <span>Share</span>
           </button>
+
+          {/* Room Settings Menu (Leave vs End Room) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              aria-label="Room settings"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-sand bg-warm-ivory text-espresso hover:border-[#C91670]"
+            >
+              <MoreVertical className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 top-11 z-40 w-48 rounded-2xl border border-sand bg-pure-white p-1.5 shadow-xl space-y-1">
+                <button
+                  type="button"
+                  onClick={handleLeaveRoom}
+                  className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium text-espresso hover:bg-warm-ivory"
+                >
+                  <LogOut className="h-3.5 w-3.5 text-muted-brown" />
+                  <span>Leave Room</span>
+                </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setConfirmEndOpen(true);
+                    }}
+                    className="w-full flex items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50"
+                  >
+                    <Power className="h-3.5 w-3.5" />
+                    <span>End Room</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* End Private Room Confirmation Modal */}
+      {confirmEndOpen && (
+        <div
+          onClick={() => setConfirmEndOpen(false)}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-espresso/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl border border-sand bg-warm-ivory p-7 text-center space-y-4 shadow-2xl"
+          >
+            <h3 className="font-display text-2xl font-semibold text-espresso">
+              End your little world?
+            </h3>
+            <p className="text-sm text-muted-brown leading-relaxed">
+              Are you sure you want to end this private room? Both participants will be disconnected and ongoing activities will stop.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmEndOpen(false)}
+                className="flex-1 rounded-full border border-sand bg-pure-white py-2.5 text-xs font-semibold text-espresso hover:border-espresso"
+              >
+                Keep Room Open
+              </button>
+              <button
+                type="button"
+                disabled={ending}
+                onClick={() => void handleConfirmEndRoom()}
+                className="flex-1 rounded-full bg-red-600 py-2.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {ending ? "Ending…" : "End Room"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Split: Activity Stage + Room Notes/Chat */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
