@@ -7,6 +7,24 @@ export async function generateIceServers(ttlSeconds = 3600): Promise<{
   turnEnabled: boolean;
 }> {
   if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+    if (env.TURN_SERVER_URL && env.TURN_USERNAME && env.TURN_CREDENTIAL) {
+      const urls = env.TURN_SERVER_URL.split(",")
+        .map((u) => u.trim())
+        .filter((u) => /^(turns?|stuns?):/i.test(u));
+      if (urls.length > 0) {
+        return {
+          iceServers: [
+            ...DEFAULT_STUN,
+            {
+              urls: urls.length === 1 ? urls[0] : urls,
+              username: env.TURN_USERNAME,
+              credential: env.TURN_CREDENTIAL,
+            },
+          ],
+          turnEnabled: true,
+        };
+      }
+    }
     return { iceServers: DEFAULT_STUN, turnEnabled: false };
   }
 

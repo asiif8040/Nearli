@@ -22,6 +22,9 @@ const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.string().optional().default(""),
   TURN_KEY_ID: z.string().optional().default(""),
   TURN_KEY_API_TOKEN: z.string().optional().default(""),
+  TURN_SERVER_URL: z.string().optional().default(""),
+  TURN_USERNAME: z.string().optional().default(""),
+  TURN_CREDENTIAL: z.string().optional().default(""),
 });
 
 const parsed = envSchema.safeParse(process.env);
