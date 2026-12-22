@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from "http";
 import { Server } from "socket.io";
-import { env } from "../config/env.js";
+import { getAllowedOrigins } from "../config/env.js";
 import { Session, User } from "../models/auth.js";
 import { SESSION_COOKIE_NAME } from "../middleware/auth.js";
 import { hashToken } from "../utils/crypto.js";
@@ -32,7 +32,7 @@ export function getIO(): Server | null {
 export function initSocketServer(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
-      origin: [env.APP_URL, "http://localhost:3000", "http://localhost:3001"],
+      origin: getAllowedOrigins(),
       credentials: true,
     },
   });

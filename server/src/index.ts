@@ -3,7 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
-import { env } from "./config/env.js";
+import { env, getAllowedOrigins } from "./config/env.js";
 import { connectMongoose, disconnectMongoose } from "./db/mongoose.js";
 import { apiRateLimiter, requireTrustedOrigin } from "./middleware/auth.js";
 import { initSocketServer } from "./realtime/socket.js";
@@ -15,15 +15,29 @@ import webrtcRouter from "./routes/webrtc.js";
 
 const app = express();
 
+const allowedOrigins = getAllowedOrigins();
+const corsOptions: cors.CorsOptions = {
+  origin(origin, callback) {
+    if (!origin) {
+      callback(null, true);
+      return;
+    }
+    const normalized = origin.replace(/\/+$/, "");
+    if (allowedOrigins.includes(normalized)) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error(`Origin not allowed by CORS: ${origin}`));
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-Nearli-Client-Id"],
+};
+
 app.set("trust proxy", 1);
 app.use(helmet());
-app.use(
-  cors({
-    origin: [env.APP_URL, "http://localhost:3000", "http://localhost:3001"],
-    credentials: true,
-    allowedHeaders: ["Content-Type", "Authorization", "X-Nearli-Client-Id"],
-  })
-);
+app.use(cors(corsOptions));
+app.options("*", cors(corsOptions));
 app.use(cookieParser());
 app.use(express.json({ limit: "2mb" }));
 app.use(apiRateLimiter);
@@ -38,6 +52,22 @@ app.use("/api/rooms", roomsRouter);
 app.use("/api/media", mediaRouter);
 app.use("/api/memories", memoriesRouter);
 app.use("/api/webrtc", webrtcRouter);
+
+app.use(
+  (
+    err: Error,
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    void _next;
+    if (err.message.startsWith("Origin not allowed by CORS")) {
+      res.status(403).json({ error: "CORS origin not allowed." });
+      return;
+    }
+    res.status(500).json({ error: "Internal server error." });
+  }
+);
 
 const httpServer = http.createServer(app);
 initSocketServer(httpServer);

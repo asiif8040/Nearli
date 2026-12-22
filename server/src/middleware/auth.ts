@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
-import { env } from "../config/env.js";
+import { env, getAllowedOrigins } from "../config/env.js";
 import { Session, User, type IUser } from "../models/auth.js";
 import { hashToken } from "../utils/crypto.js";
 
@@ -94,12 +94,8 @@ export function requireTrustedOrigin(
   }
   const origin = req.headers.origin;
   if (origin) {
-    const allowed = new Set([
-      env.APP_URL,
-      "http://localhost:3000",
-      "http://localhost:3001",
-    ]);
-    if (!allowed.has(origin)) {
+    const allowed = new Set(getAllowedOrigins());
+    if (!allowed.has(origin.replace(/\/+$/, ""))) {
       res.status(403).json({ error: "Untrusted request origin." });
       return;
     }

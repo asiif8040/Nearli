@@ -35,3 +35,15 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+export function getAllowedOrigins(): string[] {
+  const origins = new Set<string>([
+    env.APP_URL.replace(/\/+$/, ""),
+    "https://nearli-web.vercel.app",
+    "http://localhost:3001",
+  ]);
+  if (env.NODE_ENV !== "production") {
+    origins.add("http://localhost:3000");
+  }
+  return Array.from(origins).filter(Boolean);
+}

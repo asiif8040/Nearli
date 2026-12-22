@@ -1,9 +1,24 @@
 "use client";
 
-const RAW_API_URL =
-  process.env.NEXT_PUBLIC_API_URL?.trim() || "http://localhost:4000";
+const PRODUCTION_API_URL = "https://nearli-backend.onrender.com";
+const LOCAL_API_URL = "http://localhost:4000";
 
-export const API_BASE_URL = RAW_API_URL.replace(/\/+$/, "");
+function resolveApiBaseUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1") {
+      return PRODUCTION_API_URL;
+    }
+    return LOCAL_API_URL;
+  }
+  return process.env.NODE_ENV === "production" ? PRODUCTION_API_URL : LOCAL_API_URL;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 const CLIENT_ID_KEY = "nearli_client_id_v1";
 
