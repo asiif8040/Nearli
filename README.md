@@ -1,54 +1,58 @@
 # NEARLI
 
-**Feel closer, wherever life takes you.**  
-Two people. One little world.
+> **Feel closer, wherever life takes you.**  
+> Two people. One quiet digital space to play, talk, and keep moments close.
 
-NEARLI is a modern digital togetherness platform built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4**, **Framer Motion**, and **Lucide Icons**.
+## Final Architecture
 
-## Getting Started
+```text
+Browser → Next.js Frontend (src/, :3001) → Express API (server/, :4000) → MongoDB Atlas / Cloudinary
 
-```bash
-npm install
-npm run dev
+Realtime:
+Browser → Express Socket.IO (server/) → WebRTC signaling → Google STUN / Cloudflare TURN
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+- **Frontend (`src/`):** Next.js 15 App Router, React 19, TypeScript, Tailwind CSS v4, Framer Motion, Babylon.js, `socket.io-client`. Frontend-only — all API calls go through [src/lib/apiClient.ts](src/lib/apiClient.ts) (`NEXT_PUBLIC_API_URL`) and [src/lib/socketClient.ts](src/lib/socketClient.ts).
+- **Primary Backend (`server/`):** Standalone Express + TypeScript + Mongoose + MongoDB Atlas + Socket.IO + Argon2id auth + Cloudinary signed uploads + Brevo transactional emails + Cloudflare TURN ephemeral ICE credentials.
 
-## Production Build
+---
 
-```bash
-npm run build
-npm run start
-```
+## Express API Route Inventory
 
-## Key Features Implemented
+- `GET /health` — Server & MongoDB health check
+- `POST /api/auth/*` — Signup, login, logout, verify email, resend verification, forgot/reset password, `/me`
+- `POST /api/rooms` — Create private 2-person room
+- `GET /api/rooms/:code` — Hydrate room state & touch presence
+- `POST /api/rooms/:code/join` — Join room via invite token (strict 2-participant cap, reconnect safe)
+- `POST /api/rooms/:code/heartbeat` — Presence updates (`online`, `reconnecting`, `offline`)
+- `POST /api/rooms/:code/state` — Room notes & active activity sync
+- `POST /api/rooms/:code/end` — Owner-only permanent end + invite revocation
+- `GET/POST /api/rooms/:code/signal` — WebRTC signaling fallback queue
+- `GET/POST /api/rooms/:code/{two-castles,ludo,tictactoe,dots,memory}` — Server-authoritative multiplayer game APIs
+- `POST /api/webrtc/ice-servers` — Cloudflare TURN + Google STUN ICE server generator
+- `POST /api/media/sign`, `GET/POST/DELETE /api/media/files` — Cloudinary signed uploads & asset management
+- `GET/POST/PATCH/DELETE /api/memories` — Persistent scrapbook entries, countdowns, letters, and artworks
 
-- **Dynamic Responsive Navigation & Footer** — Scroll-reactive sticky header with animated dropdown menus, active-route indicators, mobile slide-in drawer, and multi-column footer with back-to-top button.
-- **Hero Mini Product Demo** — Interactive 6-scene animated walkthrough (`src/components/HeroMiniDemo.tsx`) with autoplay, play/pause, scene scrubbing, reduced-motion fallback, and an optional `videoSrc` prop ready for a recorded MP4/WebM drop-in.
-- **13-Section Editorial Homepage** — Connection story with live `Intl.DateTimeFormat` city time zones, Explore categories, 10 featured games, Virtual Dates, Shared Memories, How It Works, Couple vs Friends Mode, Why NEARLI, transparent Privacy & Trust, accessible FAQ accordion, Final CTA, and Footer.
-- **Explore & 8 Playable Games** — Filterable `/explore` catalog plus playable screens for:
-  - Would You Rather (Couple & Friends decks, secret dual-pick reveal)
-  - Truth or Dare (Warm, Playful, Deep decks)
-  - Secret Word (random or custom hidden word)
-  - Tic-Tac-Toe (score tracker)
-  - Ludo (2-player miniature race with dice, bonus 6s & captures)
-  - Dots and Boxes (3×3 box grid with chain turns)
-  - Memory Challenge (4×4 matching pairs)
-  - Spin the Date Wheel (animated SVG wheel, 3 moods)
-- **Interactive Mini Experiences** — `/memories`, `/virtual-dates`, and `/for-friends`:
-  - Question of the Day (dual-reveal)
-  - Shared Drawing Canvas (colors, brush sizes, eraser, clear, PNG download)
-  - Browser Photobooth (real `getUserMedia` permission handling, countdown, filters, editorial frames, PNG download)
-  - Digital Scrapbook (notes + optional local image upload saved in `localStorage`)
-  - Meeting Countdown & Open When Letters (`localStorage`)
-- **Private Room System** — `/start`, `/room/[code]`, and API routes (`/api/rooms`, `/api/rooms/[code]`, `/api/rooms/[code]/join`, `/api/rooms/[code]/state`) with cryptographically random invite tokens, timing-safe comparison, strict 2-participant cap (HTTP 403 on 3rd visitor), 24h expiry, room chat notes, and activity selection synced every 3s.
-- **SEO & Metadata** — `sitemap.ts`, `robots.ts`, Open Graph/Twitter metadata, JSON-LD, and 9 unique landing pages (`/online-games-for-couples`, `/long-distance-relationship-games`, `/virtual-date-ideas`, `/games-to-play-on-facetime`, `/online-games-for-two`, `/games-for-long-distance-friends`, `/online-photobooth-for-couples`, `/questions-for-couples`, `/long-distance-relationship-activities`).
+---
 
-## Production Integration Boundaries (External Services)
+## Local Development
 
-This starter runs completely locally with zero external API keys required. To upgrade to multi-region persistent production infrastructure:
+1. Copy `.env.example` to `.env` and fill in your credentials.
+2. Start the Express + Socket.IO backend (port `4000`):
+   ```bash
+   cd server
+   npm install
+   npm run build
+   npm run start
+   ```
+3. Start the Next.js frontend (port `3001`):
+   ```bash
+   npm install
+   npm run dev -- -p 3001
+   ```
 
-1. **Canonical Domain**: Set `NEXT_PUBLIC_SITE_URL=https://your-domain.com`.
-2. **Persistent Realtime Rooms (Supabase)**: Replace `src/lib/roomStore.ts` with Supabase Postgres + Realtime Channels using `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`.
-3. **Peer-to-Peer Video/Audio Calls (WebRTC)**: Add a signaling channel (e.g., Supabase Broadcast) and configure STUN/TURN server credentials (`TURN_SERVER_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL`).
-4. **Hero Video Asset**: Pass a hosted MP4/WebM recording URL to `<HeroMiniDemo videoSrc="..." posterSrc="..." />` when ready.
+## Environment Variables
+
+See `.env.example` for the full template:
+- **Frontend:** `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_HERO_VIDEO_URL`
+- **Backend:** `PORT`, `MONGODB_URI`, `MONGODB_DB`, `SESSION_SECRET`, `APP_URL`, `API_URL`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM`

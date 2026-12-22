@@ -1,8 +1,9 @@
+import type { Request, Response } from "express";
 import { Router } from "express";
 import { z } from "zod";
 import { MemoryFile } from "../models/memory.js";
 import { Room, RoomMember } from "../models/room.js";
-import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
+import { resolveOwner } from "./memories.js";
 import {
   buildSignedUploadParams,
   buildThumbnailUrl,
@@ -13,7 +14,13 @@ const router = Router();
 
 const MAX_BYTES = 20 * 1024 * 1024; // 20 MB
 
-router.post("/sign", requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post("/sign", async (req: Request, res: Response) => {
+  const owner = await resolveOwner(req);
+  if (!owner) {
+    res.status(401).json({ error: "Authentication or client identity required." });
+    return;
+  }
+
   const schema = z.object({
     folderKind: z.enum(["users", "rooms", "memories"]).default("memories"),
     roomId: z.string().optional(),
@@ -26,13 +33,13 @@ router.post("/sign", requireAuth, async (req: AuthenticatedRequest, res) => {
     return;
   }
 
-  if (parsed.data.folderKind === "rooms" && parsed.data.roomId) {
+  if (parsed.data.folderKind === "rooms" && parsed.data.roomId && owner.userId) {
     const room = await Room.findById(parsed.data.roomId);
     if (!room) {
       res.status(404).json({ error: "Room not found." });
       return;
     }
-    const isMember = await RoomMember.exists({ roomId: room._id, userId: req.user!._id });
+    const isMember = await RoomMember.exists({ roomId: room._id, userId: owner.userId });
     if (!isMember) {
       res.status(403).json({ error: "Not authorized to upload to this room." });
       return;
@@ -42,7 +49,7 @@ router.post("/sign", requireAuth, async (req: AuthenticatedRequest, res) => {
   try {
     const signed = buildSignedUploadParams({
       folderKind: parsed.data.folderKind,
-      ownerId: String(req.user!._id),
+      ownerId: owner.userId || owner.clientId || "guest",
       roomId: parsed.data.roomId,
       resourceType: parsed.data.resourceType,
     });
@@ -52,7 +59,13 @@ router.post("/sign", requireAuth, async (req: AuthenticatedRequest, res) => {
   }
 });
 
-router.post("/files", requireAuth, async (req: AuthenticatedRequest, res) => {
+router.post("/files", async (req: Request, res: Response) => {
+  const owner = await resolveOwner(req);
+  if (!owner) {
+    res.status(401).json({ error: "Authentication or client identity required." });
+    return;
+  }
+
   const schema = z.object({
     publicId: z.string().min(3),
     secureUrl: z.string().url().startsWith("https://"),
@@ -77,7 +90,8 @@ router.post("/files", requireAuth, async (req: AuthenticatedRequest, res) => {
       : undefined;
 
   const file = await MemoryFile.create({
-    userId: req.user!._id,
+    userId: owner.userId || undefined,
+    clientId: owner.clientId || undefined,
     roomId: parsed.data.roomId || undefined,
     memoryId: parsed.data.memoryId || undefined,
     publicId: parsed.data.publicId,
@@ -94,18 +108,33 @@ router.post("/files", requireAuth, async (req: AuthenticatedRequest, res) => {
   res.status(201).json({ file });
 });
 
-router.get("/files", requireAuth, async (req: AuthenticatedRequest, res) => {
-  const files = await MemoryFile.find({ userId: req.user!._id }).sort({ createdAt: -1 });
+router.get("/files", async (req: Request, res: Response) => {
+  const owner = await resolveOwner(req);
+  if (!owner) {
+    res.status(401).json({ error: "Authentication or client identity required." });
+    return;
+  }
+  const files = await MemoryFile.find(
+    owner.userId ? { userId: owner.userId } : { clientId: owner.clientId }
+  ).sort({ createdAt: -1 });
   res.json({ files });
 });
 
-router.delete("/files/:id", requireAuth, async (req: AuthenticatedRequest, res) => {
+router.delete("/files/:id", async (req: Request, res: Response) => {
+  const owner = await resolveOwner(req);
+  if (!owner) {
+    res.status(401).json({ error: "Authentication or client identity required." });
+    return;
+  }
   const file = await MemoryFile.findById(req.params.id);
   if (!file) {
     res.status(404).json({ error: "Media file not found." });
     return;
   }
-  if (String(file.userId) !== String(req.user!._id)) {
+  const owns =
+    (owner.userId && file.userId && String(file.userId) === owner.userId) ||
+    (owner.clientId && file.clientId && file.clientId === owner.clientId);
+  if (!owns) {
     res.status(403).json({ error: "Forbidden: you do not own this media file." });
     return;
   }

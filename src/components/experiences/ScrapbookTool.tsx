@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { BookOpen, Plus, Trash2, ImagePlus } from "lucide-react";
+import { apiFetch, uploadMediaToCloudinary } from "@/lib/apiClient";
 
 interface MemoryEntry {
   id: string;
@@ -11,7 +12,17 @@ interface MemoryEntry {
   imageUrl?: string;
 }
 
+interface ServerMemoryDoc {
+  _id: string;
+  title: string;
+  note?: string;
+  meta?: { date?: string; imageUrl?: string };
+  files?: Array<{ secureUrl?: string }>;
+  createdAt?: string;
+}
+
 const STORAGE_KEY = "nearli_scrapbook_v1";
+const MIGRATED_KEY = "nearli_scrapbook_migrated_v1";
 
 const STARTER_ENTRIES: MemoryEntry[] = [
   {
@@ -22,25 +33,104 @@ const STARTER_ENTRIES: MemoryEntry[] = [
   },
 ];
 
+function mapServerMemory(m: ServerMemoryDoc): MemoryEntry {
+  const fileUrl = Array.isArray(m.files) && m.files[0]?.secureUrl ? m.files[0].secureUrl : undefined;
+  return {
+    id: m._id,
+    title: m.title,
+    note: m.note || "",
+    date:
+      m.meta?.date ||
+      (m.createdAt
+        ? new Date(m.createdAt).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })
+        : "Saved"),
+    imageUrl: fileUrl || m.meta?.imageUrl,
+  };
+}
+
 export function ScrapbookTool() {
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        setEntries(JSON.parse(raw));
-      } else {
-        setEntries(STARTER_ENTRIES);
+    let active = true;
+    const init = async () => {
+      let localList: MemoryEntry[] = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) localList = JSON.parse(raw);
+      } catch {
+        // ignore
       }
-    } catch {
-      setEntries(STARTER_ENTRIES);
-    }
-    setLoaded(true);
+
+      try {
+        // One-time safe migration of pre-existing localStorage entries to Express/MongoDB
+        const alreadyMigrated = localStorage.getItem(MIGRATED_KEY) === "1";
+        if (!alreadyMigrated && Array.isArray(localList) && localList.length > 0) {
+          for (const item of localList) {
+            if (item.id === "starter-1" || /^[a-f0-9]{24}$/i.test(item.id)) continue;
+            let fileIds: string[] = [];
+            let uploadedUrl = item.imageUrl;
+            if (item.imageUrl && item.imageUrl.startsWith("data:")) {
+              const up = await uploadMediaToCloudinary(item.imageUrl, "memories");
+              if (up) {
+                fileIds = [up.fileId];
+                uploadedUrl = up.secureUrl;
+              }
+            }
+            await apiFetch("/api/memories", {
+              method: "POST",
+              body: JSON.stringify({
+                type: "scrapbook",
+                title: item.title || "Little moment",
+                note: item.note || "",
+                meta: {
+                  date: item.date,
+                  ...(uploadedUrl && !uploadedUrl.startsWith("data:") ? { imageUrl: uploadedUrl } : {}),
+                },
+                fileIds,
+              }),
+            }).catch(() => {});
+          }
+          localStorage.setItem(MIGRATED_KEY, "1");
+        }
+
+        const res = await apiFetch("/api/memories?type=scrapbook", { cache: "no-store" });
+        if (res.ok && active) {
+          const data = (await res.json()) as { memories?: ServerMemoryDoc[] };
+          const serverEntries = Array.isArray(data.memories)
+            ? data.memories.map(mapServerMemory)
+            : [];
+          if (serverEntries.length > 0) {
+            setEntries(serverEntries);
+          } else {
+            setEntries(localList.length > 0 ? localList : STARTER_ENTRIES);
+          }
+          setLoaded(true);
+          return;
+        }
+      } catch {
+        // Fallback to localStorage if backend unreachable
+      }
+
+      if (active) {
+        setEntries(localList.length > 0 ? localList : STARTER_ENTRIES);
+        setLoaded(true);
+      }
+    };
+    void init();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -55,7 +145,8 @@ export function ScrapbookTool() {
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1_500_000) return;
+    if (file.size > 10_000_000) return;
+    setSelectedFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") setImageUrl(reader.result);
@@ -63,28 +154,82 @@ export function ScrapbookTool() {
     reader.readAsDataURL(file);
   };
 
-  const addEntry = (e: React.FormEvent) => {
+  const addEntry = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() && !note.trim()) return;
-    const next: MemoryEntry = {
-      id: `${Date.now()}`,
-      title: title.trim() || "Little moment",
-      note: note.trim(),
-      date: new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      }),
-      imageUrl,
-    };
-    setEntries((prev) => [next, ...prev]);
-    setTitle("");
-    setNote("");
-    setImageUrl(undefined);
+    if ((!title.trim() && !note.trim()) || saving) return;
+    setSaving(true);
+
+    const formattedDate = new Date().toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+    const cleanTitle = title.trim() || "Little moment";
+    const cleanNote = note.trim();
+
+    try {
+      let fileIds: string[] = [];
+      let cloudUrl: string | undefined;
+      if (selectedFile) {
+        const uploaded = await uploadMediaToCloudinary(selectedFile, "memories");
+        if (uploaded) {
+          fileIds = [uploaded.fileId];
+          cloudUrl = uploaded.secureUrl;
+        }
+      }
+
+      const res = await apiFetch("/api/memories", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "scrapbook",
+          title: cleanTitle,
+          note: cleanNote,
+          meta: { date: formattedDate, ...(cloudUrl ? { imageUrl: cloudUrl } : {}) },
+          fileIds,
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { memory: ServerMemoryDoc };
+        setEntries((prev) => [
+          mapServerMemory(data.memory),
+          ...prev.filter((item) => item.id !== "starter-1"),
+        ]);
+      } else {
+        const fallback: MemoryEntry = {
+          id: `${Date.now()}`,
+          title: cleanTitle,
+          note: cleanNote,
+          date: formattedDate,
+          imageUrl: cloudUrl || imageUrl,
+        };
+        setEntries((prev) => [fallback, ...prev]);
+      }
+    } catch {
+      const fallback: MemoryEntry = {
+        id: `${Date.now()}`,
+        title: cleanTitle,
+        note: cleanNote,
+        date: formattedDate,
+        imageUrl,
+      };
+      setEntries((prev) => [fallback, ...prev]);
+    } finally {
+      setTitle("");
+      setNote("");
+      setImageUrl(undefined);
+      setSelectedFile(null);
+      setSaving(false);
+    }
   };
 
-  const removeEntry = (id: string) => {
+  const removeEntry = async (id: string) => {
     setEntries((prev) => prev.filter((item) => item.id !== id));
+    if (/^[a-f0-9]{24}$/i.test(id)) {
+      await apiFetch(`/api/memories/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }).catch(() => {});
+    }
   };
 
   return (
@@ -99,75 +244,76 @@ export function ScrapbookTool() {
             Save notes &amp; favorite snapshots
           </h2>
         </div>
-        <p className="text-[11px] text-muted">
-          Saved locally in this browser (no cloud upload required).
-        </p>
+        <span className="text-xs text-muted">
+          Saved permanently to your memories
+        </span>
       </div>
 
-      <form onSubmit={addEntry} className="rounded-2xl border border-border-warm bg-ivory/70 p-4 sm:p-5 space-y-3">
+      <form onSubmit={addEntry} className="rounded-2xl border border-border-warm bg-warm-cream/60 p-4 sm:p-5 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Memory title (e.g., Sunday pasta night)"
-            className="rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-plum placeholder:text-muted/65 focus:outline-none focus:border-plum"
+            placeholder="Title (e.g. First rainy call)"
+            className="rounded-xl border border-border-warm bg-white px-4 py-2.5 text-sm text-plum placeholder:text-muted/70 focus:outline-none focus:border-plum"
           />
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-plum/25 bg-white px-3.5 py-2.5 text-xs font-semibold text-plum hover:bg-blush/35">
-            <ImagePlus className="h-4 w-4 text-coral-deep" />
-            <span>{imageUrl ? "Photo attached ✓" : "Attach photo (max 1.5MB)"}</span>
-            <input type="file" accept="image/*" onChange={onFileChange} className="sr-only" />
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-plum/30 bg-white px-4 py-2.5 text-xs font-medium text-plum hover:bg-blush/35">
+            <ImagePlus className="h-4 w-4" />
+            <span>{imageUrl ? "Photo attached" : "Attach optional photo"}</span>
+            <input type="file" accept="image/*" onChange={onFileChange} className="hidden" />
           </label>
         </div>
         <textarea
+          rows={2}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          rows={2}
-          placeholder="Write a caption, quote, or feeling you want to remember..."
-          className="w-full rounded-xl border border-border-warm bg-white px-3.5 py-2.5 text-sm text-plum placeholder:text-muted/65 focus:outline-none focus:border-plum"
+          placeholder="Write a short memory or inside joke..."
+          className="w-full rounded-xl border border-border-warm bg-white px-4 py-2.5 text-sm text-plum placeholder:text-muted/70 focus:outline-none focus:border-plum"
         />
-        <button
-          type="submit"
-          className="inline-flex items-center gap-1.5 rounded-full bg-plum px-5 py-2 text-xs font-semibold text-ivory hover:bg-midnight"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          Add to Scrapbook
-        </button>
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-full bg-plum px-5 py-2.5 text-xs font-semibold text-white hover:bg-plum-light cursor-pointer disabled:opacity-60"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{saving ? "Saving..." : "Save to Scrapbook"}</span>
+          </button>
+        </div>
       </form>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {entries.map((entry) => (
+        {entries.map((item) => (
           <div
-            key={entry.id}
-            className="flex flex-col rounded-2xl border border-border-warm bg-ivory/45 p-4 space-y-3"
+            key={item.id}
+            className="group relative flex flex-col justify-between rounded-2xl border border-border-warm bg-soft-ivory/80 p-4 shadow-xs"
           >
-            {entry.imageUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={entry.imageUrl}
-                alt={entry.title}
-                className="h-40 w-full rounded-xl object-cover border border-border-warm"
-              />
-            )}
-            <div className="flex-1 space-y-1">
+            <div className="space-y-2.5">
+              {item.imageUrl && (
+                <div className="overflow-hidden rounded-xl border border-border-warm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    className="h-40 w-full object-cover"
+                  />
+                </div>
+              )}
               <div className="flex items-start justify-between gap-2">
-                <h3 className="font-display text-lg font-medium text-plum">
-                  {entry.title}
-                </h3>
+                <h3 className="font-display text-lg font-medium text-plum">{item.title}</h3>
                 <button
                   type="button"
-                  aria-label="Delete memory"
-                  onClick={() => removeEntry(entry.id)}
-                  className="text-muted/70 hover:text-coral-deep p-1"
+                  onClick={() => removeEntry(item.id)}
+                  aria-label={`Delete ${item.title}`}
+                  className="rounded-full p-1 text-muted hover:bg-blush hover:text-plum cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <p className="text-xs leading-relaxed text-muted">{entry.note}</p>
+              {item.note && <p className="text-xs leading-relaxed text-muted">{item.note}</p>}
             </div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-plum/60">
-              {entry.date}
-            </p>
+            <p className="mt-3 text-[11px] font-medium text-plum/60">{item.date}</p>
           </div>
         ))}
       </div>

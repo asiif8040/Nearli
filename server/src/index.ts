@@ -21,6 +21,7 @@ app.use(
   cors({
     origin: [env.APP_URL, "http://localhost:3000", "http://localhost:3001"],
     credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization", "X-Nearli-Client-Id"],
   })
 );
 app.use(cookieParser());

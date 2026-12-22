@@ -5,6 +5,26 @@ const RAW_API_URL =
 
 export const API_BASE_URL = RAW_API_URL.replace(/\/+$/, "");
 
+const CLIENT_ID_KEY = "nearli_client_id_v1";
+
+export function getNearliClientId(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    let id = localStorage.getItem(CLIENT_ID_KEY) || "";
+    if (!id || !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) {
+      const rand =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `nearli-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      id = rand;
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
 export function apiUrl(path: string): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE_URL}${normalized}`;
@@ -17,6 +37,10 @@ export async function apiFetch(
   const headers = new Headers(init.headers);
   if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
+  }
+  const clientId = getNearliClientId();
+  if (clientId && !headers.has("X-Nearli-Client-Id")) {
+    headers.set("X-Nearli-Client-Id", clientId);
   }
 
   return fetch(apiUrl(path), {
@@ -32,4 +56,76 @@ export function apiBeacon(path: string, payload: unknown): boolean {
   }
   const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
   return navigator.sendBeacon(apiUrl(path), blob);
+}
+
+export async function uploadMediaToCloudinary(
+  fileOrDataUrl: File | string,
+  folderKind: "users" | "rooms" | "memories" = "memories"
+): Promise<{ fileId: string; secureUrl: string; thumbnailUrl?: string } | null> {
+  try {
+    const signRes = await apiFetch("/api/media/sign", {
+      method: "POST",
+      body: JSON.stringify({
+        folderKind,
+        resourceType: "image",
+        bytes: typeof fileOrDataUrl === "string" ? undefined : fileOrDataUrl.size,
+      }),
+    });
+    if (!signRes.ok) return null;
+    const sign = (await signRes.json()) as {
+      cloudName: string;
+      apiKey: string;
+      timestamp: number;
+      signature: string;
+      folder: string;
+      resourceType: string;
+    };
+
+    const form = new FormData();
+    form.append("file", fileOrDataUrl);
+    form.append("api_key", sign.apiKey);
+    form.append("timestamp", String(sign.timestamp));
+    form.append("signature", sign.signature);
+    form.append("folder", sign.folder);
+
+    const cloudRes = await fetch(
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(sign.cloudName)}/${sign.resourceType}/upload`,
+      { method: "POST", body: form }
+    );
+    if (!cloudRes.ok) return null;
+    const cloud = (await cloudRes.json()) as {
+      public_id: string;
+      secure_url: string;
+      resource_type: "image" | "video" | "raw";
+      format: string;
+      bytes: number;
+      width?: number;
+      height?: number;
+    };
+
+    const regRes = await apiFetch("/api/media/files", {
+      method: "POST",
+      body: JSON.stringify({
+        publicId: cloud.public_id,
+        secureUrl: cloud.secure_url,
+        resourceType: cloud.resource_type || "image",
+        format: cloud.format || "png",
+        bytes: cloud.bytes || 1,
+        width: cloud.width,
+        height: cloud.height,
+        folder: sign.folder,
+      }),
+    });
+    if (!regRes.ok) return null;
+    const reg = (await regRes.json()) as {
+      file: { _id: string; secureUrl: string; thumbnailUrl?: string };
+    };
+    return {
+      fileId: reg.file._id,
+      secureUrl: reg.file.secureUrl,
+      thumbnailUrl: reg.file.thumbnailUrl,
+    };
+  } catch {
+    return null;
+  }
 }

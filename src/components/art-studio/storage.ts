@@ -1,3 +1,5 @@
+import { apiFetch, uploadMediaToCloudinary } from "@/lib/apiClient";
+
 export interface SavedArtwork {
   id: string;
   title: string;
@@ -37,6 +39,39 @@ export function saveArtworkToGallery(item: Omit<SavedArtwork, "id" | "createdAt"
   } catch {
     // ignore storage quota errors
   }
+
+  // Persist asynchronously to Express + Cloudinary + MongoDB
+  void (async () => {
+    try {
+      let fileIds: string[] = [];
+      let cloudUrl: string | undefined;
+      if (item.dataUrl && item.dataUrl.startsWith("data:")) {
+        const up = await uploadMediaToCloudinary(item.dataUrl, "memories");
+        if (up) {
+          fileIds = [up.fileId];
+          cloudUrl = up.secureUrl;
+        }
+      }
+      await apiFetch("/api/memories", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "artwork",
+          title: item.title,
+          note: `Created in ${item.mode} by ${item.creator}.`,
+          meta: {
+            mode: item.mode,
+            creator: item.creator,
+            pageId: item.pageId,
+            ...(cloudUrl ? { imageUrl: cloudUrl } : {}),
+          },
+          fileIds,
+        }),
+      });
+    } catch {
+      // non-fatal
+    }
+  })();
+
   return entry;
 }
 
@@ -46,6 +81,11 @@ export function deleteArtworkFromGallery(id: string): SavedArtwork[] {
     localStorage.setItem(GALLERY_KEY, JSON.stringify(next));
   } catch {
     // ignore
+  }
+  if (/^[a-f0-9]{24}$/i.test(id)) {
+    void apiFetch(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(
+      () => {}
+    );
   }
   return next;
 }
@@ -70,10 +110,41 @@ export function saveArtworkToMemories(art: SavedArtwork): boolean {
     };
     const next = Array.isArray(list) ? [entry, ...list] : [entry];
     localStorage.setItem(SCRAPBOOK_KEY, JSON.stringify(next));
-    return true;
   } catch {
-    return false;
+    // ignore
   }
+
+  void (async () => {
+    try {
+      let fileIds: string[] = [];
+      let cloudUrl: string | undefined;
+      if (art.dataUrl && art.dataUrl.startsWith("data:")) {
+        const up = await uploadMediaToCloudinary(art.dataUrl, "memories");
+        if (up) {
+          fileIds = [up.fileId];
+          cloudUrl = up.secureUrl;
+        }
+      }
+      await apiFetch("/api/memories", {
+        method: "POST",
+        body: JSON.stringify({
+          type: "scrapbook",
+          title: art.title,
+          note: `Created in ${art.mode} by ${art.creator}.`,
+          tags: ["Art Studio"],
+          meta: {
+            date: new Date().toISOString().slice(0, 10),
+            ...(cloudUrl ? { imageUrl: cloudUrl } : {}),
+          },
+          fileIds,
+        }),
+      });
+    } catch {
+      // non-fatal
+    }
+  })();
+
+  return true;
 }
 
 export async function svgElementToPngDataUrl(
@@ -99,7 +170,7 @@ export async function svgElementToPngDataUrl(
       const ctx = canvas.getContext("2d");
       if (!ctx) {
         URL.revokeObjectURL(url);
-        reject(new Error("Canvas unavailable"));
+        reject(new Error("Canvas context unavailable"));
         return;
       }
       ctx.fillStyle = background;
