@@ -14,6 +14,8 @@ import {
   User,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/apiClient";
+import { getRoomSocket } from "@/lib/socketClient";
 
 type CallStatus =
   | "requesting"
@@ -91,9 +93,8 @@ export function FloatingVideoCall({
   const sendSignal = useCallback(
     async (kind: string, payload: unknown) => {
       try {
-        await fetch(`/api/rooms/${encodeURIComponent(roomCode)}/signal`, {
+        await apiFetch(`/api/rooms/${encodeURIComponent(roomCode)}/signal`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             token: inviteToken,
             senderId: memberId,
@@ -135,8 +136,10 @@ export function FloatingVideoCall({
     let pollTimer: number | null = null;
     const pendingCandidates: RTCIceCandidateInit[] = [];
 
-    const createPeer = (stream: MediaStream) => {
-      const pc = new RTCPeerConnection(RTC_CONFIG);
+    const createPeer = (stream: MediaStream, iceServers?: RTCIceServer[]) => {
+      const pc = new RTCPeerConnection(
+        iceServers && iceServers.length > 0 ? { iceServers } : RTC_CONFIG
+      );
       pcRef.current = pc;
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
@@ -215,17 +218,85 @@ export function FloatingVideoCall({
         }
         setStatus("connecting");
 
-        const pc = createPeer(stream);
+        let iceServers: RTCIceServer[] | undefined;
+        try {
+          const iceRes = await apiFetch("/api/webrtc/ice-servers", {
+            method: "POST",
+            body: JSON.stringify({ roomCode, token: inviteToken }),
+          });
+          if (iceRes.ok) {
+            const iceData = await iceRes.json();
+            if (Array.isArray(iceData.iceServers)) {
+              iceServers = iceData.iceServers;
+            }
+          }
+        } catch {
+          // fallback to default STUN config
+        }
+
+        const pc = createPeer(stream, iceServers);
         await sendSignal("ready", null);
         if (isInitiator) {
           await makeOffer(pc);
         }
 
-        // Poll room signalling queue every 1.2s
+        const handleIncomingSignal = async (sig: {
+          senderId?: string;
+          kind?: string;
+          payload?: unknown;
+        }) => {
+          if (!active || !pcRef.current) return;
+          if (sig.senderId && sig.senderId === memberId) return;
+          const currentPc = pcRef.current;
+
+          if (sig.kind === "ready" && isInitiator) {
+            await makeOffer(currentPc);
+          } else if (sig.kind === "offer" && sig.payload) {
+            await currentPc.setRemoteDescription(
+              new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
+            );
+            await flushCandidates(currentPc);
+            const answer = await currentPc.createAnswer();
+            await currentPc.setLocalDescription(answer);
+            await sendSignal("answer", answer);
+          } else if (sig.kind === "answer" && sig.payload) {
+            if (currentPc.signalingState !== "stable") {
+              await currentPc.setRemoteDescription(
+                new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
+              );
+              await flushCandidates(currentPc);
+            }
+          } else if (sig.kind === "candidate" && sig.payload) {
+            if (currentPc.remoteDescription) {
+              try {
+                await currentPc.addIceCandidate(
+                  new RTCIceCandidate(sig.payload as RTCIceCandidateInit)
+                );
+              } catch {
+                // ignore
+              }
+            } else {
+              pendingCandidates.push(sig.payload as RTCIceCandidateInit);
+            }
+          } else if (sig.kind === "camera-state") {
+            setPartnerCamOn(Boolean((sig.payload as { on?: boolean })?.on));
+          } else if (sig.kind === "hangup") {
+            setHasRemoteTrack(false);
+            setStatus("disconnected");
+          }
+        };
+
+        const socket = getRoomSocket({ roomCode, token: inviteToken, memberId });
+        const onSocketSignal = (sig: { senderId?: string; kind?: string; payload?: unknown }) => {
+          void handleIncomingSignal(sig);
+        };
+        socket.on("webrtc:signal", onSocketSignal);
+
+        // Fallback signal queue poll every 2.5s
         const poll = async () => {
           if (!active) return;
           try {
-            const res = await fetch(
+            const res = await apiFetch(
               `/api/rooms/${encodeURIComponent(roomCode)}/signal?token=${encodeURIComponent(inviteToken)}&memberId=${encodeURIComponent(memberId)}`,
               { cache: "no-store" }
             );
@@ -234,51 +305,14 @@ export function FloatingVideoCall({
             const signals = Array.isArray(data.signals) ? data.signals : [];
 
             for (const sig of signals) {
-              if (!active || !pcRef.current) break;
-              const currentPc = pcRef.current;
-
-              if (sig.kind === "ready" && isInitiator) {
-                await makeOffer(currentPc);
-              } else if (sig.kind === "offer" && sig.payload) {
-                await currentPc.setRemoteDescription(
-                  new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
-                );
-                await flushCandidates(currentPc);
-                const answer = await currentPc.createAnswer();
-                await currentPc.setLocalDescription(answer);
-                await sendSignal("answer", answer);
-              } else if (sig.kind === "answer" && sig.payload) {
-                if (currentPc.signalingState !== "stable") {
-                  await currentPc.setRemoteDescription(
-                    new RTCSessionDescription(sig.payload as RTCSessionDescriptionInit)
-                  );
-                  await flushCandidates(currentPc);
-                }
-              } else if (sig.kind === "candidate" && sig.payload) {
-                if (currentPc.remoteDescription) {
-                  try {
-                    await currentPc.addIceCandidate(
-                      new RTCIceCandidate(sig.payload as RTCIceCandidateInit)
-                    );
-                  } catch {
-                    // ignore
-                  }
-                } else {
-                  pendingCandidates.push(sig.payload as RTCIceCandidateInit);
-                }
-              } else if (sig.kind === "camera-state") {
-                setPartnerCamOn(Boolean((sig.payload as { on?: boolean })?.on));
-              } else if (sig.kind === "hangup") {
-                setHasRemoteTrack(false);
-                setStatus("disconnected");
-              }
+              await handleIncomingSignal(sig);
             }
           } catch {
             // Transient fetch failure
           }
         };
 
-        pollTimer = window.setInterval(poll, 1200);
+        pollTimer = window.setInterval(poll, 2500);
         poll();
       } catch {
         if (!active) return;

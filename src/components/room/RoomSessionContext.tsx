@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiClient";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -78,8 +79,8 @@ export function RoomSessionProvider({ children }: { children: React.ReactNode })
   const verifyWithServer = useCallback(
     async (current: ActiveRoomSession) => {
       try {
-        const res = await fetch(
-          `/api/rooms/${encodeURIComponent(current.code)}/state?token=${encodeURIComponent(
+        const res = await apiFetch(
+          `/api/rooms/${encodeURIComponent(current.code)}?token=${encodeURIComponent(
             current.inviteToken
           )}&memberId=${encodeURIComponent(current.memberId)}`,
           { cache: "no-store" }

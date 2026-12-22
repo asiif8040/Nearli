@@ -13,6 +13,8 @@ import {
   type TicTacToeState,
 } from "@/lib/ticTacToeEngine";
 import { cn } from "@/lib/utils";
+import { apiFetch } from "@/lib/apiClient";
+import { getRoomSocket } from "@/lib/socketClient";
 
 export interface TTTMultiplayerProps {
   roomCode: string;
@@ -157,7 +159,7 @@ export function TicTacToeSuite({
   const fetchState = useCallback(async () => {
     if (!multiplayer) return;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/tictactoe?token=${encodeURIComponent(multiplayer.inviteToken)}`,
         { cache: "no-store" }
       );
@@ -173,8 +175,21 @@ export function TicTacToeSuite({
   useEffect(() => {
     if (!multiplayer) return;
     fetchState();
-    const id = window.setInterval(fetchState, 900);
-    return () => window.clearInterval(id);
+    const socket = getRoomSocket({
+      roomCode: multiplayer.roomCode,
+      token: multiplayer.inviteToken,
+      memberId: multiplayer.memberId,
+    });
+    const onTTT = (payload: { tttState?: TicTacToeState; memberCount?: number }) => {
+      if (payload?.tttState) setState(payload.tttState);
+      if (typeof payload?.memberCount === "number") setMemberCount(payload.memberCount);
+    };
+    socket.on("game:tictactoe", onTTT);
+    const id = window.setInterval(fetchState, 5000);
+    return () => {
+      socket.off("game:tictactoe", onTTT);
+      window.clearInterval(id);
+    };
   }, [multiplayer, fetchState]);
 
   // Play subtle audio & haptic feedback when state advances
@@ -195,11 +210,10 @@ export function TicTacToeSuite({
   const sendAction = async (payload: Record<string, unknown>) => {
     if (!multiplayer) return;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/tictactoe`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             token: multiplayer.inviteToken,
             memberId: multiplayer.memberId,

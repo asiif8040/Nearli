@@ -19,6 +19,8 @@ import { LudoDice } from "./LudoDice";
 import { PlayerSetup } from "./PlayerSetup";
 import { PlayerStatus } from "./PlayerStatus";
 import { GameResult } from "./GameResult";
+import { apiFetch } from "@/lib/apiClient";
+import { getRoomSocket } from "@/lib/socketClient";
 
 export interface LudoMultiplayerProps {
   roomCode: string;
@@ -120,7 +122,7 @@ export function LudoGameSuite({
   const fetchServerState = useCallback(async () => {
     if (!multiplayer) return;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/ludo?token=${encodeURIComponent(multiplayer.inviteToken)}`,
         { cache: "no-store" }
       );
@@ -134,22 +136,35 @@ export function LudoGameSuite({
     }
   }, [multiplayer]);
 
-  // Poll authoritative server state inside private rooms every 1.1s
+  // Real-time Socket.IO sync + gentle fallback poll inside private rooms
   useEffect(() => {
     if (!multiplayer) return;
     fetchServerState();
-    const id = window.setInterval(fetchServerState, 1100);
-    return () => window.clearInterval(id);
+    const socket = getRoomSocket({
+      roomCode: multiplayer.roomCode,
+      token: multiplayer.inviteToken,
+      memberId: multiplayer.memberId,
+    });
+    const onLudo = (payload: { ludoState?: LudoGameState; memberCount?: number }) => {
+      if (payload?.ludoState) setState(payload.ludoState);
+      if (typeof payload?.memberCount === "number") setMemberCount(payload.memberCount);
+      setSyncError(null);
+    };
+    socket.on("game:ludo", onLudo);
+    const id = window.setInterval(fetchServerState, 5000);
+    return () => {
+      socket.off("game:ludo", onLudo);
+      window.clearInterval(id);
+    };
   }, [multiplayer, fetchServerState]);
 
   const sendAction = async (payload: Record<string, unknown>) => {
     if (!multiplayer) return null;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/ludo`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             token: multiplayer.inviteToken,
             memberId: multiplayer.memberId,

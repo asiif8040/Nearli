@@ -22,6 +22,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { ExperienceMode } from "@/data/catalog";
 import { useRoomSession } from "./RoomSessionContext";
+import { apiFetch } from "@/lib/apiClient";
 
 interface CreatedRoomInfo {
   code: string;
@@ -119,9 +120,8 @@ export function StartRoomClient({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/rooms", {
+      const res = await apiFetch("/api/rooms", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode, displayName, city }),
       });
       const data = await res.json();

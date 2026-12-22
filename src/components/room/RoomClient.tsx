@@ -29,6 +29,8 @@ import { cn } from "@/lib/utils";
 import { GamePlayerClient } from "@/components/games/GamePlayerClient";
 import { FloatingVideoCall } from "./FloatingVideoCall";
 import { useRoomSession } from "./RoomSessionContext";
+import { apiBeacon, apiFetch } from "@/lib/apiClient";
+import { getRoomSocket } from "@/lib/socketClient";
 
 interface Member {
   id: string;
@@ -100,7 +102,7 @@ export function RoomClient({
     try {
       const qs = new URLSearchParams({ token });
       if (storedMember) qs.set("memberId", storedMember);
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/rooms/${encodeURIComponent(code)}?${qs.toString()}`,
         { cache: "no-store" }
       );
@@ -159,13 +161,11 @@ export function RoomClient({
   useEffect(() => {
     if (!memberId) return;
     const onPageHide = () => {
-      if (navigator.sendBeacon) {
-        const blob = new Blob(
-          [JSON.stringify({ token, memberId, offline: true })],
-          { type: "application/json" }
-        );
-        navigator.sendBeacon(`/api/rooms/${encodeURIComponent(code)}/heartbeat`, blob);
-      }
+      apiBeacon(`/api/rooms/${encodeURIComponent(code)}/heartbeat`, {
+        token,
+        memberId,
+        offline: true,
+      });
     };
     window.addEventListener("pagehide", onPageHide);
     return () => window.removeEventListener("pagehide", onPageHide);
@@ -177,9 +177,8 @@ export function RoomClient({
     setMenuOpen(false);
     setInCall(false);
     if (memberId) {
-      await fetch(`/api/rooms/${encodeURIComponent(code)}/heartbeat`, {
+      await apiFetch(`/api/rooms/${encodeURIComponent(code)}/heartbeat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, memberId, offline: true }),
       }).catch(() => {});
     }
@@ -196,9 +195,8 @@ export function RoomClient({
     if (!room || !memberId || ending) return;
     setEnding(true);
     try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(room.code)}/end`, {
+      const res = await apiFetch(`/api/rooms/${encodeURIComponent(room.code)}/end`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, memberId }),
       });
       if (res.ok || res.status === 410) {
@@ -227,12 +225,34 @@ export function RoomClient({
     fetchRoom();
   }, [fetchRoom, token]);
 
-  // Poll every 3 seconds when joined for near-real-time messages & activity sync
+  // Real-time Socket.IO sync + gentle heartbeat poll
   useEffect(() => {
-    if (!memberId || error) return;
-    const id = window.setInterval(fetchRoom, 3000);
-    return () => window.clearInterval(id);
-  }, [memberId, error, fetchRoom]);
+    if (!memberId || error || roomEnded) return;
+    const socket = getRoomSocket({ roomCode: code, token, memberId });
+
+    const onUpdated = (payload: { room?: RoomState }) => {
+      if (payload?.room) {
+        setRoom(payload.room);
+        setDisconnected(false);
+      }
+    };
+
+    const onEnded = () => {
+      setInCall(false);
+      clearSession();
+      setRoomEnded(true);
+    };
+
+    socket.on("room:updated", onUpdated);
+    socket.on("room:ended", onEnded);
+
+    const id = window.setInterval(fetchRoom, 8000);
+    return () => {
+      socket.off("room:updated", onUpdated);
+      socket.off("room:ended", onEnded);
+      window.clearInterval(id);
+    };
+  }, [code, token, memberId, error, roomEnded, fetchRoom, clearSession]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,9 +266,8 @@ export function RoomClient({
     }
 
     try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/join`, {
+      const res = await apiFetch(`/api/rooms/${encodeURIComponent(code)}/join`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           token,
           displayName: joinName,
@@ -316,9 +335,8 @@ export function RoomClient({
     if (!chatText.trim() || !memberId || sending) return;
     setSending(true);
     try {
-      const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/state`, {
+      const res = await apiFetch(`/api/rooms/${encodeURIComponent(code)}/state`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token, memberId, message: chatText }),
       });
       const data = await res.json();
@@ -333,9 +351,8 @@ export function RoomClient({
 
   const selectActivity = async (activitySlug: string) => {
     if (!memberId) return;
-    const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/state`, {
+    const res = await apiFetch(`/api/rooms/${encodeURIComponent(code)}/state`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token, memberId, activeActivity: activitySlug }),
     });
     const data = await res.json();

@@ -1,6 +1,16 @@
 import type { Server as HttpServer } from "http";
 import { Server } from "socket.io";
 import { env } from "../config/env.js";
+import { Session, User } from "../models/auth.js";
+import { SESSION_COOKIE_NAME } from "../middleware/auth.js";
+import { hashToken } from "../utils/crypto.js";
+import {
+  hydrateRoomFromDb,
+  persistRoomToDb,
+  sanitizeRoom,
+  touchMemberHeartbeat,
+  verifyToken,
+} from "../services/roomRecordStore.js";
 
 function parseCookies(header: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -12,10 +22,6 @@ function parseCookies(header: string): Record<string, string> {
   }
   return out;
 }
-import { Session, User } from "../models/auth.js";
-import { GameState, Room, RoomMember } from "../models/room.js";
-import { SESSION_COOKIE_NAME } from "../middleware/auth.js";
-import { hashToken } from "../utils/crypto.js";
 
 let ioInstance: Server | null = null;
 
@@ -31,9 +37,33 @@ export function initSocketServer(httpServer: HttpServer): Server {
     },
   });
 
-  // Authenticate every Socket.IO handshake via HttpOnly session cookie
+  // Authenticate via EITHER HttpOnly session cookie OR private room (roomCode + inviteToken + memberId)
   io.use(async (socket, next) => {
     try {
+      const auth = (socket.handshake.auth || {}) as {
+        roomCode?: string;
+        token?: string;
+        memberId?: string;
+      };
+
+      if (auth.roomCode && auth.token) {
+        const room = await hydrateRoomFromDb(auth.roomCode);
+        if (!room || room.ended || !verifyToken(room.inviteToken, auth.token)) {
+          return next(new Error("Invalid room credentials"));
+        }
+        if (auth.memberId) {
+          const member = room.members.find((m) => m.id === auth.memberId);
+          if (!member) {
+            return next(new Error("Not a member of this room"));
+          }
+          socket.data.memberId = member.id;
+          socket.data.userName = member.name;
+        }
+        socket.data.roomCode = room.code;
+        socket.data.inviteToken = auth.token;
+        return next();
+      }
+
       const rawCookies = socket.handshake.headers.cookie || "";
       const parsed = parseCookies(rawCookies);
       const rawToken = parsed[SESSION_COOKIE_NAME];
@@ -57,96 +87,73 @@ export function initSocketServer(httpServer: HttpServer): Server {
     }
   });
 
-  io.on("connection", (socket) => {
-    const userId = socket.data.userId as string;
+  io.on("connection", async (socket) => {
+    const initialCode = socket.data.roomCode as string | undefined;
+    const initialToken = socket.data.inviteToken as string | undefined;
+    const initialMemberId = socket.data.memberId as string | undefined;
 
-    socket.on("room:join", async (code: string) => {
-      const cleanCode = String(code || "").toUpperCase();
-      const room = await Room.findOne({ code: cleanCode, status: { $ne: "ended" } });
-      if (!room) {
-        socket.emit("room:error", { error: "Room not found or ended." });
-        return;
+    if (initialCode) {
+      await socket.join(`room:${initialCode}`);
+      if (initialMemberId && initialToken) {
+        const updated = touchMemberHeartbeat(initialCode, initialToken, initialMemberId, false);
+        if (updated) {
+          await persistRoomToDb(updated);
+          io.to(`room:${initialCode}`).emit("room:updated", { room: sanitizeRoom(updated) });
+        }
       }
-      const member = await RoomMember.findOne({ roomId: room._id, userId });
-      if (!member) {
-        socket.emit("room:error", { error: "Not a member of this room." });
-        return;
-      }
-
-      member.presence = "online";
-      member.lastSeenAt = new Date();
-      await member.save();
-
-      socket.data.roomCode = cleanCode;
-      socket.data.roomId = String(room._id);
-      await socket.join(`room:${cleanCode}`);
-
-      const members = await RoomMember.find({ roomId: room._id });
-      io.to(`room:${cleanCode}`).emit("room:presence", { members });
-    });
-
-    socket.on("room:activity", async (payload: { code: string; activeActivity: string }) => {
-      const cleanCode = String(payload?.code || "").toUpperCase();
-      if (socket.data.roomCode !== cleanCode) return;
-      const room = await Room.findOne({ code: cleanCode, status: { $ne: "ended" } });
-      if (!room) return;
-      room.activeActivity = String(payload.activeActivity || "lobby").slice(0, 48);
-      await room.save();
-      io.to(`room:${cleanCode}`).emit("room:activity", { activeActivity: room.activeActivity });
-    });
+    }
 
     socket.on(
-      "game:sync",
-      async (payload: { code: string; gameSlug: string; state: Record<string, unknown> }) => {
+      "room:join",
+      async (payload: { code: string; token?: string; memberId?: string }) => {
         const cleanCode = String(payload?.code || "").toUpperCase();
-        if (socket.data.roomCode !== cleanCode || !socket.data.roomId) return;
-        const saved = await GameState.findOneAndUpdate(
-          { roomId: socket.data.roomId, gameSlug: payload.gameSlug },
-          { $set: { state: payload.state, updatedBy: userId } },
-          { upsert: true, new: true }
-        );
-        socket.to(`room:${cleanCode}`).emit("game:synced", {
-          gameSlug: payload.gameSlug,
-          state: saved.state,
-        });
+        const token = String(payload?.token || initialToken || "");
+        const memberId = String(payload?.memberId || initialMemberId || "");
+        const room = await hydrateRoomFromDb(cleanCode);
+        if (!room || room.ended || !verifyToken(room.inviteToken, token)) {
+          socket.emit("room:error", { error: "Room not found or ended." });
+          return;
+        }
+        await socket.join(`room:${cleanCode}`);
+        socket.data.roomCode = cleanCode;
+        socket.data.inviteToken = token;
+        if (memberId) {
+          socket.data.memberId = memberId;
+          const updated = touchMemberHeartbeat(cleanCode, token, memberId, false);
+          if (updated) {
+            await persistRoomToDb(updated);
+            io.to(`room:${cleanCode}`).emit("room:updated", { room: sanitizeRoom(updated) });
+          }
+        }
       }
     );
 
     socket.on(
       "webrtc:signal",
-      (payload: { code: string; kind: string; data: unknown }) => {
-        const cleanCode = String(payload?.code || "").toUpperCase();
-        if (socket.data.roomCode !== cleanCode) return;
+      (payload: { code?: string; kind: string; payload: unknown }) => {
+        const cleanCode = String(payload?.code || socket.data.roomCode || "").toUpperCase();
+        const senderId = String(socket.data.memberId || socket.data.userId || "");
+        if (!cleanCode || !senderId) return;
         socket.to(`room:${cleanCode}`).emit("webrtc:signal", {
-          senderId: userId,
+          senderId,
           kind: payload.kind,
-          data: payload.data,
+          payload: payload.payload ?? null,
         });
       }
     );
 
     socket.on("disconnect", async () => {
-      const roomId = socket.data.roomId as string | undefined;
       const cleanCode = socket.data.roomCode as string | undefined;
-      if (!roomId || !cleanCode) return;
+      const token = socket.data.inviteToken as string | undefined;
+      const memberId = socket.data.memberId as string | undefined;
+      if (!cleanCode || !token || !memberId) return;
 
-      await RoomMember.updateOne(
-        { roomId, userId },
-        { $set: { presence: "reconnecting", lastSeenAt: new Date() } }
-      );
-      const members = await RoomMember.find({ roomId });
-      io.to(`room:${cleanCode}`).emit("room:presence", { members });
-
-      // Transition to offline after grace window if not reconnected
+      // Broadcast reconnecting / offline after grace window
       setTimeout(async () => {
-        const m = await RoomMember.findOne({ roomId, userId });
-        if (m && m.presence === "reconnecting" && Date.now() - m.lastSeenAt.getTime() > 14_000) {
-          m.presence = "offline";
-          await m.save();
-          const latest = await RoomMember.find({ roomId });
-          io.to(`room:${cleanCode}`).emit("room:presence", { members: latest });
-        }
-      }, 15_000);
+        const room = await hydrateRoomFromDb(cleanCode);
+        if (!room || room.ended) return;
+        io.to(`room:${cleanCode}`).emit("room:updated", { room: sanitizeRoom(room) });
+      }, 11_000);
     });
   });
 

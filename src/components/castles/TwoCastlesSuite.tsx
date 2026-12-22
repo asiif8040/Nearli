@@ -38,6 +38,8 @@ import {
   type RepairChoiceId,
   type TwoCastlesState,
 } from "@/lib/twoCastlesEngine";
+import { apiFetch } from "@/lib/apiClient";
+import { getRoomSocket } from "@/lib/socketClient";
 
 export interface TwoCastlesMultiplayerProps {
   roomCode: string;
@@ -101,13 +103,13 @@ export function TwoCastlesSuite({
     window.setTimeout(() => setToast(null), 2200);
   }, []);
 
-  // Poll server state when inside a private room
+  // Real-time Socket.IO sync + gentle fallback poll when inside a private room
   useEffect(() => {
     if (!multiplayer) return;
     let active = true;
     const sync = async () => {
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/two-castles?token=${encodeURIComponent(
             multiplayer.token
           )}`,
@@ -122,10 +124,24 @@ export function TwoCastlesSuite({
         // transient
       }
     };
+
+    const socket = getRoomSocket({
+      roomCode: multiplayer.roomCode,
+      token: multiplayer.token,
+      memberId: multiplayer.memberId,
+    });
+    const onGameUpdate = (payload: { castlesState?: TwoCastlesState }) => {
+      if (active && payload?.castlesState && typeof payload.castlesState.players?.[0]?.level === "number") {
+        setState(payload.castlesState);
+      }
+    };
+    socket.on("game:two-castles", onGameUpdate);
+
     void sync();
-    const id = window.setInterval(sync, 1800);
+    const id = window.setInterval(sync, 6000);
     return () => {
       active = false;
+      socket.off("game:two-castles", onGameUpdate);
       window.clearInterval(id);
     };
   }, [multiplayer]);
@@ -222,11 +238,10 @@ export function TwoCastlesSuite({
       if (multiplayer) {
         setBusy(true);
         try {
-          const res = await fetch(
+          const res = await apiFetch(
             `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/two-castles`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 token: multiplayer.token,
                 memberId: multiplayer.memberId,
@@ -330,9 +345,8 @@ export function TwoCastlesSuite({
     const clean = msg.trim();
     if (!clean) return;
     if (multiplayer) {
-      await fetch(`/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/two-castles`, {
+      await apiFetch(`/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/two-castles`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           token: multiplayer.token,
           memberId: multiplayer.memberId,

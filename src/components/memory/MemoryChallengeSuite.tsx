@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { apiFetch } from "@/lib/apiClient";
+import { getRoomSocket } from "@/lib/socketClient";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   RotateCcw,
@@ -81,7 +83,7 @@ export function MemoryChallengeSuite({
   const fetchState = useCallback(async () => {
     if (!multiplayer) return;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/memory?token=${encodeURIComponent(multiplayer.inviteToken)}`,
         { cache: "no-store" }
       );
@@ -97,19 +99,31 @@ export function MemoryChallengeSuite({
   useEffect(() => {
     if (!multiplayer) return;
     fetchState();
-    const id = window.setInterval(fetchState, 900);
-    return () => window.clearInterval(id);
+    const socket = getRoomSocket({
+      roomCode: multiplayer.roomCode,
+      token: multiplayer.inviteToken,
+      memberId: multiplayer.memberId,
+    });
+    const onMemory = (payload: { memoryState?: MemoryState; memberCount?: number }) => {
+      if (payload?.memoryState) setState(payload.memoryState);
+      if (typeof payload?.memberCount === "number") setMemberCount(payload.memberCount);
+    };
+    socket.on("game:memory", onMemory);
+    const id = window.setInterval(fetchState, 5000);
+    return () => {
+      socket.off("game:memory", onMemory);
+      window.clearInterval(id);
+    };
   }, [multiplayer, fetchState]);
 
   const sendAction = useCallback(
     async (payload: Record<string, unknown>) => {
       if (!multiplayer) return;
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           `/api/rooms/${encodeURIComponent(multiplayer.roomCode)}/memory`,
           {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               token: multiplayer.inviteToken,
               memberId: multiplayer.memberId,

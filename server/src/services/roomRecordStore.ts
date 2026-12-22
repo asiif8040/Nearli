@@ -1,12 +1,12 @@
 import crypto from "crypto";
-import { getRoomsCollection, isMongoConfigured } from "@/lib/mongodb";
-import type { ExperienceMode } from "@/data/catalog";
-import type { LudoGameState } from "@/lib/ludoEngine";
-import type { TicTacToeState } from "@/lib/ticTacToeEngine";
-import type { DotsState } from "@/lib/dotsAndBoxesEngine";
-import type { MemoryState } from "@/lib/memoryEngine";
-import type { TwoCastlesState } from "@/lib/twoCastlesEngine";
+import mongoose from "mongoose";
+import type { LudoGameState } from "../engines/ludoEngine.js";
+import type { TicTacToeState } from "../engines/ticTacToeEngine.js";
+import type { DotsState } from "../engines/dotsAndBoxesEngine.js";
+import type { MemoryState } from "../engines/memoryEngine.js";
+import type { TwoCastlesState } from "../engines/twoCastlesEngine.js";
 
+export type ExperienceMode = "couple" | "friends";
 export type PresenceStatus = "online" | "reconnecting" | "offline";
 
 export interface RoomMember {
@@ -54,15 +54,17 @@ export interface RoomRecord {
   endedAt?: number;
 }
 
-const ROOM_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_MEMBERS = 2;
 
-const globalForRooms = globalThis as unknown as {
-  __nearliRooms?: Map<string, RoomRecord>;
-};
+const rooms = new Map<string, RoomRecord>();
 
-const rooms = globalForRooms.__nearliRooms ?? new Map<string, RoomRecord>();
-globalForRooms.__nearliRooms = rooms;
+function getRoomsCollection() {
+  if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+    return null;
+  }
+  return mongoose.connection.db.collection<RoomRecord>("rooms");
+}
 
 function cleanupExpiredRooms() {
   const now = Date.now();
@@ -95,10 +97,7 @@ export function createRoom(
   mode: ExperienceMode,
   creatorName: string,
   creatorCity?: string
-): {
-  room: RoomRecord;
-  memberId: string;
-} {
+): { room: RoomRecord; memberId: string } {
   cleanupExpiredRooms();
   let code = generateRoomCode();
   while (rooms.has(code)) {
@@ -144,28 +143,64 @@ export function createRoom(
 
 export function getRoom(code: string): RoomRecord | null {
   cleanupExpiredRooms();
-  const room = rooms.get(code.toUpperCase());
+  const upper = code.toUpperCase();
+  const room = rooms.get(upper);
   if (!room) return null;
   if (room.expiresAt <= Date.now()) {
-    rooms.delete(code.toUpperCase());
+    rooms.delete(upper);
     return null;
   }
   return room;
+}
+
+export async function hydrateRoomFromDb(code: string): Promise<RoomRecord | null> {
+  const upper = code.toUpperCase();
+  const cached = getRoom(upper);
+  if (cached) return cached;
+
+  try {
+    const col = getRoomsCollection();
+    if (!col) return null;
+    const doc = await col.findOne({ code: upper });
+    if (!doc) return null;
+    if (doc.expiresAt <= Date.now()) {
+      await col.deleteOne({ code: upper }).catch(() => {});
+      return null;
+    }
+    const { _id, ...clean } = doc as RoomRecord & { _id?: unknown };
+    void _id;
+    rooms.set(upper, clean);
+    return clean;
+  } catch {
+    return null;
+  }
+}
+
+export async function persistRoomToDb(room: RoomRecord): Promise<void> {
+  try {
+    const col = getRoomsCollection();
+    if (!col) return;
+    await col.updateOne({ code: room.code }, { $set: room }, { upsert: true });
+  } catch {
+    // Non-fatal fallback
+  }
 }
 
 export function joinRoom(
   code: string,
   token: string,
   displayName: string,
-  existingMemberId?: string
-): { status: "ok"; room: RoomRecord; memberId: string } | { status: "not_found" | "forbidden" | "full" } {
+  existingMemberId?: string,
+  city?: string
+):
+  | { status: "ok"; room: RoomRecord; memberId: string }
+  | { status: "not_found" | "forbidden" | "full" } {
   const room = getRoom(code);
   if (!room) return { status: "not_found" };
   if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
 
   const now = Date.now();
 
-  // Reconnection for an existing member
   if (existingMemberId) {
     const existing = room.members.find((m) => m.id === existingMemberId);
     if (existing) {
@@ -174,20 +209,24 @@ export function joinRoom(
       if (displayName.trim()) {
         existing.name = displayName.trim().slice(0, 28);
       }
+      if (city?.trim()) {
+        existing.city = city.trim().slice(0, 32);
+      }
       return { status: "ok", room, memberId: existing.id };
     }
   }
 
-  // Strictly enforce 2-person limit
   if (room.members.length >= MAX_MEMBERS) {
     return { status: "full" };
   }
 
   const memberId = crypto.randomBytes(12).toString("hex");
   const cleanName = displayName.trim().slice(0, 28) || "Guest";
+  const cleanCity = city?.trim().slice(0, 32) || undefined;
   room.members.push({
     id: memberId,
     name: cleanName,
+    city: cleanCity,
     joinedAt: now,
     lastSeenAt: now,
   });
@@ -217,6 +256,7 @@ export function updateRoomState(
   if (!member) return { status: "forbidden" };
 
   member.lastSeenAt = Date.now();
+  member.explicitOffline = false;
 
   if (payload.message) {
     const text = payload.message.trim().slice(0, 400);
@@ -266,7 +306,6 @@ export function pushSignal(
     createdAt: Date.now(),
   });
 
-  // Trim old signals (> 60s or > 120 items)
   const cutoff = Date.now() - 60_000;
   room.signals = room.signals.filter((s) => s.createdAt > cutoff).slice(-120);
   return { status: "ok" };
@@ -309,10 +348,8 @@ export function endRoom(
   | { status: "not_found" | "forbidden" } {
   const room = getRoom(code);
   if (!room) return { status: "not_found" };
-  // Idempotent: if already ended, allow returning ended state to members
   if (room.ended) return { status: "ended", room };
   if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
-  // Strictly only the room creator (slot 0) can permanently end the room
   const owner = room.members[0];
   if (!owner || owner.id !== memberId) return { status: "forbidden" };
 
@@ -320,7 +357,6 @@ export function endRoom(
   room.endedAt = Date.now();
   room.signals = [];
   room.activeActivity = "lobby";
-  // Invalidate existing invite token so stale links cannot reopen the room
   room.inviteToken = crypto.randomBytes(24).toString("base64url");
   return { status: "ended", room };
 }
@@ -347,41 +383,6 @@ export function touchMemberHeartbeat(
   member.lastSeenAt = Date.now();
   member.explicitOffline = offline;
   return room;
-}
-
-export async function hydrateRoomFromDb(code: string): Promise<RoomRecord | null> {
-  const upper = code.toUpperCase();
-  const cached = getRoom(upper);
-  if (cached) return cached;
-  if (!isMongoConfigured()) return null;
-
-  try {
-    const col = await getRoomsCollection();
-    if (!col) return null;
-    const doc = await col.findOne({ code: upper });
-    if (!doc) return null;
-    if (doc.expiresAt <= Date.now()) {
-      await col.deleteOne({ code: upper }).catch(() => {});
-      return null;
-    }
-    const { _id, ...clean } = doc as RoomRecord & { _id?: unknown };
-    void _id;
-    rooms.set(upper, clean);
-    return clean;
-  } catch {
-    return null;
-  }
-}
-
-export async function persistRoomToDb(room: RoomRecord): Promise<void> {
-  if (!isMongoConfigured()) return;
-  try {
-    const col = await getRoomsCollection();
-    if (!col) return;
-    await col.updateOne({ code: room.code }, { $set: room }, { upsert: true });
-  } catch {
-    // non-fatal fallback if DB temporarily unreachable
-  }
 }
 
 export function sanitizeRoom(room: RoomRecord) {
