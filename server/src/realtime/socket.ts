@@ -87,20 +87,13 @@ export function initSocketServer(httpServer: HttpServer): Server {
     }
   });
 
-  io.on("connection", async (socket) => {
+  io.on("connection", (socket) => {
     const initialCode = socket.data.roomCode as string | undefined;
     const initialToken = socket.data.inviteToken as string | undefined;
     const initialMemberId = socket.data.memberId as string | undefined;
 
     if (initialCode) {
-      await socket.join(`room:${initialCode}`);
-      if (initialMemberId && initialToken) {
-        const updated = touchMemberHeartbeat(initialCode, initialToken, initialMemberId, false);
-        if (updated) {
-          await persistRoomToDb(updated);
-          io.to(`room:${initialCode}`).emit("room:updated", { room: sanitizeRoom(updated) });
-        }
-      }
+      void socket.join(`room:${initialCode}`);
     }
 
     socket.on(
@@ -155,6 +148,16 @@ export function initSocketServer(httpServer: HttpServer): Server {
         io.to(`room:${cleanCode}`).emit("room:updated", { room: sanitizeRoom(room) });
       }, 11_000);
     });
+
+    if (initialCode && initialMemberId && initialToken) {
+      void (async () => {
+        const updated = touchMemberHeartbeat(initialCode, initialToken, initialMemberId, false);
+        if (updated) {
+          await persistRoomToDb(updated);
+          io.to(`room:${initialCode}`).emit("room:updated", { room: sanitizeRoom(updated) });
+        }
+      })();
+    }
   });
 
   ioInstance = io;
