@@ -111,6 +111,8 @@ function playSubtleChime(freq: number, duration = 0.08) {
   }
 }
 
+const roundCoord = (value: number): number => Number(value.toFixed(3));
+
 export function SwissDateWheel() {
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
@@ -222,15 +224,16 @@ export function SwissDateWheel() {
           {WHEEL_SLICES.map((slice, idx) => {
             const startRad = (idx * sliceAngle - 90) * (Math.PI / 180);
             const endRad = ((idx + 1) * sliceAngle - 90) * (Math.PI / 180);
-            const x1 = 120 + 116 * Math.cos(startRad);
-            const y1 = 120 + 116 * Math.sin(startRad);
-            const x2 = 120 + 116 * Math.cos(endRad);
-            const y2 = 120 + 116 * Math.sin(endRad);
+            const x1 = roundCoord(120 + 116 * Math.cos(startRad));
+            const y1 = roundCoord(120 + 116 * Math.sin(startRad));
+            const x2 = roundCoord(120 + 116 * Math.cos(endRad));
+            const y2 = roundCoord(120 + 116 * Math.sin(endRad));
 
             const midDeg = idx * sliceAngle + sliceAngle / 2 - 90;
             const midRad = midDeg * (Math.PI / 180);
-            const tx = 120 + 73 * Math.cos(midRad);
-            const ty = 120 + 73 * Math.sin(midRad);
+            const tx = roundCoord(120 + 73 * Math.cos(midRad));
+            const ty = roundCoord(120 + 73 * Math.sin(midRad));
+            const labelRotation = roundCoord(midDeg + 90);
 
             return (
               <g key={slice.label}>
@@ -249,7 +252,7 @@ export function SwissDateWheel() {
                   letterSpacing="0.01em"
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  transform={`rotate(${midDeg + 90}, ${tx}, ${ty})`}
+                  transform={`rotate(${labelRotation}, ${tx}, ${ty})`}
                 >
                   {slice.shortLabel}
                 </text>

@@ -351,7 +351,7 @@ export const FAQ_ITEMS: FAQItem[] = [
   {
     question: "Does NEARLI support live video calls?",
     answer:
-      "This build includes camera preview and local Photobooth capture via your browser's MediaDevices API. Peer-to-peer WebRTC signaling and TURN relay integration are cleanly architected as an optional production upgrade.",
+      "Yes. Inside any private room, you and your partner can start a floating WebRTC video call while playing games, drawing, or spending time together.",
   },
   {
     question: "Does it work on mobile phones and tablets?",
