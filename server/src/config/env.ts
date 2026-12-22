@@ -4,7 +4,8 @@ import dotenv from "dotenv";
 import { z } from "zod";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Load root .env so Next.js and Express share the same MongoDB & config
+// Load server/.env first (for standalone backend deploys), then root .env fallback
+dotenv.config({ path: path.resolve(__dirname, "../../.env") });
 dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 const envSchema = z.object({

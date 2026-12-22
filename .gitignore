@@ -1,5 +1,6 @@
 # Dependencies
 /node_modules
+client/node_modules/
 server/node_modules/
 server/dist/
 /.pnp
@@ -15,6 +16,7 @@ server/dist/
 
 # Next.js build output
 /.next/
+client/.next/
 /out/
 
 # Production
@@ -23,6 +25,10 @@ server/dist/
 # Environment variables (keep secrets out of Git)
 .env
 .env.*
+client/.env
+client/.env.*
+server/.env
+server/.env.*
 !.env.example
 
 # Misc
