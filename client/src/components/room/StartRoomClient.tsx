@@ -22,7 +22,13 @@ import {
 import { cn } from "@/lib/utils";
 import type { ExperienceMode } from "@/data/catalog";
 import { useRoomSession } from "./RoomSessionContext";
-import { apiFetch } from "@/lib/apiClient";
+import {
+  apiFetch,
+  createRequestId,
+  describeApiError,
+  parseApiJson,
+} from "@/lib/apiClient";
+import { buildInviteUrl, parseInviteInput } from "@/lib/inviteUrl";
 
 interface CreatedRoomInfo {
   code: string;
@@ -115,18 +121,52 @@ export function StartRoomClient({
     });
   };
 
+  // Warm up the Render backend while the user is on /start so cold-start latency doesn't block room creation
+  useEffect(() => {
+    void apiFetch("/health", { method: "GET" }).catch(() => {});
+  }, []);
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError(null);
-    try {
-      const res = await apiFetch("/api/rooms", {
+    const requestId = createRequestId();
+
+    const attemptCreate = () =>
+      apiFetch("/api/rooms", {
         method: "POST",
         body: JSON.stringify({ mode, displayName, city }),
       });
-      const data = await res.json();
+
+    try {
+      let res = await attemptCreate();
+      if (res.status === 502 || res.status === 503) {
+        await new Promise((r) => window.setTimeout(r, 2000));
+        res = await attemptCreate();
+      }
+
+      const { data } = await parseApiJson<{
+        error?: string;
+        room?: { code?: string };
+        inviteToken?: string;
+        memberId?: string;
+      }>(res);
+
       if (!res.ok) {
-        setError(data.error || "Could not create room. Please try again.");
+        console.error("[NEARLI] Room creation failed", {
+          requestId,
+          status: res.status,
+          error: data?.error,
+        });
+        setError(describeApiError(res.status, data?.error, requestId));
+        setLoading(false);
+        return;
+      }
+
+      if (!data?.room?.code || !data.inviteToken || !data.memberId) {
+        console.error("[NEARLI] Invalid room creation response", { requestId, status: res.status });
+        setError(`Invalid server response while creating your room. (${requestId})`);
         setLoading(false);
         return;
       }
@@ -135,7 +175,7 @@ export function StartRoomClient({
       const inviteToken: string = data.inviteToken;
       const memberId: string = data.memberId;
       const origin = typeof window !== "undefined" ? window.location.origin : "";
-      const inviteUrl = `${origin}/room/${code}?token=${encodeURIComponent(inviteToken)}`;
+      const inviteUrl = buildInviteUrl(origin, code, inviteToken);
 
       saveSession({
         code,
@@ -150,26 +190,31 @@ export function StartRoomClient({
       stopPreview();
       setCreatedRoom({ code, inviteToken, inviteUrl, mode });
       setLoading(false);
-    } catch {
-      setError("Network error while creating your room. Please try again.");
+    } catch (err) {
+      console.error("[NEARLI] Room creation network failure", {
+        requestId,
+        message: err instanceof Error ? err.message : "unknown",
+      });
+      setError(
+        `Could not reach the NEARLI server. Please check your connection or wait a moment if the server is waking up. (${requestId})`
+      );
       setLoading(false);
     }
   };
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = joinCode.trim().toUpperCase();
-    if (cleanCode.length < 4) {
-      setError("Please enter a valid 6-character room code.");
+    const parsed = parseInviteInput(joinCode, joinToken);
+    if (parsed.code.length < 4 || /^HTTPS?$/i.test(parsed.code)) {
+      setError("Please enter a valid 6-character room code or paste the full invite link.");
+      return;
+    }
+    if (!parsed.token) {
+      setError("Please include the invite token or paste the full invitation link.");
       return;
     }
     setError(null);
-    const cleanToken = joinToken.trim();
-    router.push(
-      cleanToken
-        ? `/room/${cleanCode}?token=${encodeURIComponent(cleanToken)}`
-        : `/room/${cleanCode}`
-    );
+    router.push(`/room/${parsed.code}?token=${encodeURIComponent(parsed.token)}`);
   };
 
   const handleCopyInvite = async () => {
@@ -611,16 +656,25 @@ export function StartRoomClient({
                     <input
                       type="text"
                       value={joinCode}
-                      onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                      placeholder="Room Code (e.g., AB12CD)"
-                      maxLength={8}
-                      className="w-full rounded-2xl border border-sand bg-[#F7F3ED]/60 px-4 py-3 text-sm uppercase tracking-[0.2em] text-[#302823] focus:outline-none focus:border-[#C91670] focus:bg-pure-white"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.includes("/room/") || /^https?:/i.test(val.trim())) {
+                          const parsed = parseInviteInput(val, joinToken);
+                          if (parsed.code) setJoinCode(parsed.code);
+                          if (parsed.token) setJoinToken(parsed.token);
+                        } else {
+                          setJoinCode(val.toUpperCase());
+                        }
+                      }}
+                      placeholder="Room Code (e.g., AB12CD) or paste full invite link"
+                      maxLength={300}
+                      className="w-full rounded-2xl border border-sand bg-[#F7F3ED]/60 px-4 py-3 text-sm tracking-[0.08em] text-[#302823] focus:outline-none focus:border-[#C91670] focus:bg-pure-white"
                     />
                     <input
                       type="text"
                       value={joinToken}
                       onChange={(e) => setJoinToken(e.target.value)}
-                      placeholder="Invite token (optional)"
+                      placeholder="Invite token"
                       className="w-full rounded-2xl border border-sand bg-[#F7F3ED]/60 px-4 py-3 text-xs text-[#302823] focus:outline-none focus:border-[#C91670] focus:bg-pure-white"
                     />
                   </div>

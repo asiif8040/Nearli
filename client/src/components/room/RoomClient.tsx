@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Copy,
   Check,
@@ -63,12 +63,14 @@ interface RoomState {
 
 export function RoomClient({
   code,
-  token,
+  token: initialToken,
 }: {
   code: string;
   token: string;
 }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const token = initialToken || searchParams?.get("token") || "";
   const { saveSession, clearSession } = useRoomSession();
   const [room, setRoom] = useState<RoomState | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);

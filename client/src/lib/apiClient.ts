@@ -5,15 +5,23 @@ const LOCAL_API_URL = "http://localhost:4000";
 
 function resolveApiBaseUrl(): string {
   const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
-  if (configured) {
-    return configured.replace(/\/+$/, "");
-  }
+  const isLocalConfigured =
+    Boolean(configured) && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(configured!);
+
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
-    if (host !== "localhost" && host !== "127.0.0.1") {
+    const isLocalBrowser = host === "localhost" || host === "127.0.0.1";
+    if (!isLocalBrowser) {
+      if (configured && !isLocalConfigured) {
+        return configured.replace(/\/+$/, "");
+      }
       return PRODUCTION_API_URL;
     }
-    return LOCAL_API_URL;
+    return configured ? configured.replace(/\/+$/, "") : LOCAL_API_URL;
+  }
+
+  if (configured && !(process.env.NODE_ENV === "production" && isLocalConfigured)) {
+    return configured.replace(/\/+$/, "");
   }
   return process.env.NODE_ENV === "production" ? PRODUCTION_API_URL : LOCAL_API_URL;
 }
@@ -63,6 +71,42 @@ export async function apiFetch(
     headers,
     credentials: "include",
   });
+}
+
+export function createRequestId(): string {
+  return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export async function parseApiJson<T = Record<string, unknown>>(
+  res: Response
+): Promise<{ data: T | null; rawText: string }> {
+  const rawText = await res.text().catch(() => "");
+  if (!rawText) return { data: null, rawText: "" };
+  try {
+    return { data: JSON.parse(rawText) as T, rawText };
+  } catch {
+    return { data: null, rawText };
+  }
+}
+
+export function describeApiError(
+  status: number,
+  serverMessage?: string,
+  requestId?: string
+): string {
+  const suffix = requestId ? ` (${requestId})` : "";
+  if (serverMessage) return serverMessage;
+  if (status === 400) return `Invalid room details. Please check your input.${suffix}`;
+  if (status === 401) return `Authentication required to continue.${suffix}`;
+  if (status === 403) return `Request blocked by security or origin policy.${suffix}`;
+  if (status === 404) return `Room endpoint not found on the server.${suffix}`;
+  if (status === 409) return `A room conflict occurred. Please try again.${suffix}`;
+  if (status === 429) return `Too many requests. Please wait a moment and try again.${suffix}`;
+  if (status === 502 || status === 503 || status === 504) {
+    return `The server is waking up. Please wait a few seconds and try again.${suffix}`;
+  }
+  if (status >= 500) return `Server error while creating your room. Please try again.${suffix}`;
+  return `Unexpected response (${status}). Please try again.${suffix}`;
 }
 
 export function apiBeacon(path: string, payload: unknown): boolean {
