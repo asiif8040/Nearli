@@ -168,13 +168,16 @@ export function HeroSection() {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.65, delay: 0.45 }}
               whileHover={{ y: -4 }}
-              className="hidden sm:flex absolute -top-7 left-3 z-20 items-center gap-2.5 border border-sand bg-pure-white px-3.5 py-2 shadow-editorial"
+              className="hidden sm:flex absolute -top-5 left-4 z-20 items-center gap-2.5 rounded-2xl border border-white/90 bg-white/95 px-3.5 py-2 backdrop-blur-md shadow-[0_12px_28px_-8px_rgba(48,40,35,0.14)] ring-1 ring-espresso/[0.06]"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-soft-nude text-espresso">
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C91670]/10 text-[#C91670]">
                 <Video className="h-3.5 w-3.5" />
               </span>
               <div className="leading-tight">
-                <p className="text-[11px] font-semibold text-espresso">Room active</p>
+                <p className="flex items-center gap-1.5 text-[11px] font-semibold text-espresso">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Room active
+                </p>
                 <p className="text-[10px] text-muted-brown">2 of 2 connected</p>
               </div>
             </motion.div>
@@ -199,9 +202,11 @@ export function HeroSection() {
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.65, delay: 0.6 }}
               whileHover={{ y: -4 }}
-              className="hidden sm:flex absolute -bottom-6 right-4 z-20 items-center gap-2.5 border border-sand bg-soft-nude px-4 py-2.5 shadow-editorial"
+              className="hidden sm:flex absolute -bottom-5 right-4 z-20 items-center gap-2.5 rounded-2xl border border-white/90 bg-white/95 px-4 py-2.5 backdrop-blur-md shadow-[0_12px_28px_-8px_rgba(48,40,35,0.14)] ring-1 ring-espresso/[0.06]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#C91670]" />
+              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C91670]/10 text-[#C91670]">
+                <Sparkles className="h-3.5 w-3.5" />
+              </span>
               <div className="leading-tight">
                 <p className="text-[11px] font-semibold text-espresso">8 games · Date wheel</p>
                 <p className="text-[10px] text-muted-brown">Photobooth &amp; canvas</p>
