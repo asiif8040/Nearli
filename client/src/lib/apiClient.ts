@@ -53,12 +53,17 @@ export function apiUrl(path: string): string {
   return `${API_BASE_URL}${normalized}`;
 }
 
+export interface ApiFetchOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
 export async function apiFetch(
   path: string,
-  init: RequestInit = {}
+  init: ApiFetchOptions = {}
 ): Promise<Response> {
-  const headers = new Headers(init.headers);
-  if (init.body && typeof init.body === "string" && !headers.has("Content-Type")) {
+  const { timeoutMs = 25000, signal: callerSignal, ...rest } = init;
+  const headers = new Headers(rest.headers);
+  if (rest.body && typeof rest.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   const clientId = getNearliClientId();
@@ -66,11 +71,137 @@ export async function apiFetch(
     headers.set("X-Nearli-Client-Id", clientId);
   }
 
-  return fetch(apiUrl(path), {
-    ...init,
-    headers,
-    credentials: "include",
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer =
+    timeoutMs > 0
+      ? window.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      if (timer !== null) window.clearTimeout(timer);
+      controller.abort();
+    } else {
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+  }
+
+  try {
+    return await fetch(apiUrl(path), {
+      ...rest,
+      headers,
+      signal: controller.signal,
+      credentials: "include",
+    });
+  } catch (err) {
+    if (timedOut) {
+      throw new Error("Request timed out while waiting for the NEARLI server.");
+    }
+    throw err;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+  }
+}
+
+export interface BackendReadyResult {
+  ready: boolean;
+  status?: number;
+  db?: string;
+  reason?: "offline" | "timeout" | "db_unavailable" | "aborted" | "error";
+}
+
+let activeWakeupPromise: Promise<BackendReadyResult> | null = null;
+
+/**
+ * Safely wakes up the Render backend via idempotent GET /health with bounded backoff.
+ * Shares an in-flight wake-up promise so mount warm-up and room submit do not stampede /health.
+ */
+export async function ensureBackendReady(options?: {
+  signal?: AbortSignal;
+  maxWaitMs?: number;
+}): Promise<BackendReadyResult> {
+  const maxWaitMs = options?.maxWaitMs ?? 55000;
+  const callerSignal = options?.signal;
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { ready: false, reason: "offline" };
+  }
+  if (callerSignal?.aborted) {
+    return { ready: false, reason: "aborted" };
+  }
+
+  if (!activeWakeupPromise) {
+    activeWakeupPromise = (async (): Promise<BackendReadyResult> => {
+      const startedAt = Date.now();
+      const delays = [0, 2000, 3500, 5000, 6000];
+      let lastResult: BackendReadyResult = { ready: false, reason: "timeout" };
+
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed >= maxWaitMs) break;
+
+        const waitMs = delays[Math.min(attempt, delays.length - 1)];
+        if (waitMs > 0) {
+          await new Promise((r) => window.setTimeout(r, Math.min(waitMs, maxWaitMs - elapsed)));
+        }
+
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          return { ready: false, reason: "offline" };
+        }
+
+        const remaining = maxWaitMs - (Date.now() - startedAt);
+        if (remaining <= 500) break;
+
+        try {
+          const res = await apiFetch("/health", {
+            method: "GET",
+            cache: "no-store",
+            timeoutMs: Math.min(20000, remaining),
+          });
+          const { data } = await parseApiJson<{ ok?: boolean; db?: string }>(res);
+          if (res.ok && data?.ok) {
+            return { ready: true, status: res.status, db: data.db };
+          }
+          if (res.status === 503 && data?.db === "disconnected") {
+            lastResult = { ready: false, status: 503, db: data.db, reason: "db_unavailable" };
+          } else {
+            lastResult = { ready: false, status: res.status, reason: "error" };
+          }
+        } catch {
+          lastResult = { ready: false, reason: "timeout" };
+        }
+      }
+
+      return lastResult;
+    })().finally(() => {
+      activeWakeupPromise = null;
+    });
+  }
+
+  if (!callerSignal) {
+    return activeWakeupPromise;
+  }
+
+  return Promise.race([
+    activeWakeupPromise,
+    new Promise<BackendReadyResult>((resolve) => {
+      if (callerSignal.aborted) {
+        resolve({ ready: false, reason: "aborted" });
+        return;
+      }
+      callerSignal.addEventListener(
+        "abort",
+        () => resolve({ ready: false, reason: "aborted" }),
+        { once: true }
+      );
+    }),
+  ]);
 }
 
 export function createRequestId(): string {

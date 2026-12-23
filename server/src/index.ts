@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
+import mongoose from "mongoose";
 import { env, getAllowedOrigins } from "./config/env.js";
 import { connectMongoose, disconnectMongoose } from "./db/mongoose.js";
 import { apiRateLimiter, requireTrustedOrigin, webrtcRateLimiter } from "./middleware/auth.js";
@@ -44,6 +45,11 @@ app.use(apiRateLimiter);
 app.use(requireTrustedOrigin);
 
 app.get("/health", (_req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  if (!dbReady) {
+    res.status(503).json({ ok: false, service: "nearli-server", db: "disconnected" });
+    return;
+  }
   res.json({ ok: true, service: "nearli-server", db: "mongodb" });
 });
 

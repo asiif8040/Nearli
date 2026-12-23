@@ -26,6 +26,7 @@ import {
   apiFetch,
   createRequestId,
   describeApiError,
+  ensureBackendReady,
   parseApiJson,
 } from "@/lib/apiClient";
 import { buildInviteUrl, parseInviteInput } from "@/lib/inviteUrl";
@@ -121,30 +122,54 @@ export function StartRoomClient({
     });
   };
 
+  const [backendState, setBackendState] = useState<"waking" | "ready" | "degraded">("waking");
+  const [loadingStage, setLoadingStage] = useState<"waking" | "creating" | null>(null);
+  const createInFlightRef = useRef(false);
+
   // Warm up the Render backend while the user is on /start so cold-start latency doesn't block room creation
   useEffect(() => {
-    void apiFetch("/health", { method: "GET" }).catch(() => {});
+    const controller = new AbortController();
+    void ensureBackendReady({ signal: controller.signal, maxWaitMs: 55000 }).then((res) => {
+      if (controller.signal.aborted) return;
+      setBackendState(res.ready ? "ready" : "degraded");
+    });
+    return () => controller.abort();
   }, []);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading) return;
+    if (loading || createInFlightRef.current) return;
+    createInFlightRef.current = true;
     setLoading(true);
     setError(null);
     const requestId = createRequestId();
 
-    const attemptCreate = () =>
-      apiFetch("/api/rooms", {
+    try {
+      if (backendState !== "ready") {
+        setLoadingStage("waking");
+        const wake = await ensureBackendReady({ maxWaitMs: 55000 });
+        if (!wake.ready) {
+          setBackendState("degraded");
+          if (wake.reason === "offline") {
+            setError(`You appear to be offline. Please check your internet connection and try again. (${requestId})`);
+          } else if (wake.reason === "db_unavailable") {
+            setError(`The NEARLI database is temporarily unavailable. Please try again in a moment. (${requestId})`);
+          } else {
+            setError(
+              `The NEARLI server is taking longer than usual to wake up. Please click Create again in a few seconds. (${requestId})`
+            );
+          }
+          return;
+        }
+        setBackendState("ready");
+      }
+
+      setLoadingStage("creating");
+      const res = await apiFetch("/api/rooms", {
         method: "POST",
+        timeoutMs: 25000,
         body: JSON.stringify({ mode, displayName, city }),
       });
-
-    try {
-      let res = await attemptCreate();
-      if (res.status === 502 || res.status === 503) {
-        await new Promise((r) => window.setTimeout(r, 2000));
-        res = await attemptCreate();
-      }
 
       const { data } = await parseApiJson<{
         error?: string;
@@ -154,20 +179,21 @@ export function StartRoomClient({
       }>(res);
 
       if (!res.ok) {
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
+          setBackendState("degraded");
+        }
         console.error("[NEARLI] Room creation failed", {
           requestId,
           status: res.status,
           error: data?.error,
         });
         setError(describeApiError(res.status, data?.error, requestId));
-        setLoading(false);
         return;
       }
 
       if (!data?.room?.code || !data.inviteToken || !data.memberId) {
         console.error("[NEARLI] Invalid room creation response", { requestId, status: res.status });
         setError(`Invalid server response while creating your room. (${requestId})`);
-        setLoading(false);
         return;
       }
 
@@ -189,15 +215,21 @@ export function StartRoomClient({
 
       stopPreview();
       setCreatedRoom({ code, inviteToken, inviteUrl, mode });
-      setLoading(false);
     } catch (err) {
+      setBackendState("degraded");
+      const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
       console.error("[NEARLI] Room creation network failure", {
         requestId,
         message: err instanceof Error ? err.message : "unknown",
       });
       setError(
-        `Could not reach the NEARLI server. Please check your connection or wait a moment if the server is waking up. (${requestId})`
+        isOffline
+          ? `You appear to be offline. Please check your connection and try again. (${requestId})`
+          : `Could not reach the NEARLI server. It may still be waking up — please wait a moment and click Create again. (${requestId})`
       );
+    } finally {
+      createInFlightRef.current = false;
+      setLoadingStage(null);
       setLoading(false);
     }
   };
@@ -631,7 +663,11 @@ export function StartRoomClient({
                     {loading ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Creating Private Room…</span>
+                        <span>
+                          {loadingStage === "waking"
+                            ? "Waking up server…"
+                            : "Creating Private Room…"}
+                        </span>
                       </>
                     ) : (
                       <>
