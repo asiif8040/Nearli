@@ -21,10 +21,30 @@ export const authRateLimiter = rateLimit({
 
 export const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 180,
+  max: 240,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) =>
+    req.path === "/health" ||
+    req.path.startsWith("/api/webrtc") ||
+    /^\/api\/rooms\/[^/]+\/(signal|heartbeat)$/.test(req.path),
   message: { error: "Rate limit exceeded. Please slow down." },
+});
+
+export const webrtcRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const memberId =
+      (typeof req.query?.memberId === "string" && req.query.memberId) ||
+      (typeof req.body?.memberId === "string" && req.body.memberId) ||
+      "";
+    return memberId ? `member:${memberId}` : req.ip || "unknown";
+  },
+  validate: false,
+  message: { error: "Too many call signaling requests. Please slow down." },
 });
 
 export function getCookieOptions() {

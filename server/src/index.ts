@@ -5,7 +5,7 @@ import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import { env, getAllowedOrigins } from "./config/env.js";
 import { connectMongoose, disconnectMongoose } from "./db/mongoose.js";
-import { apiRateLimiter, requireTrustedOrigin } from "./middleware/auth.js";
+import { apiRateLimiter, requireTrustedOrigin, webrtcRateLimiter } from "./middleware/auth.js";
 import { initSocketServer } from "./realtime/socket.js";
 import authRouter from "./routes/auth.js";
 import roomsRouter from "./routes/rooms.js";
@@ -48,10 +48,12 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api/auth", authRouter);
+app.use("/api/rooms/:code/signal", webrtcRateLimiter);
+app.use("/api/rooms/:code/heartbeat", webrtcRateLimiter);
 app.use("/api/rooms", roomsRouter);
 app.use("/api/media", mediaRouter);
 app.use("/api/memories", memoriesRouter);
-app.use("/api/webrtc", webrtcRouter);
+app.use("/api/webrtc", webrtcRateLimiter, webrtcRouter);
 
 app.use(
   (

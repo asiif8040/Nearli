@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -91,8 +91,13 @@ export function RoomClient({
 
   const storageKey = `nearli_member_${code.toUpperCase()}`;
 
+  const roomRef = useRef<RoomState | null>(null);
+  const memberIdRef = useRef<string | null>(null);
+  roomRef.current = room;
+  memberIdRef.current = memberId;
+
   const fetchRoom = useCallback(async () => {
-    let storedMember: string | null = memberId;
+    let storedMember: string | null = memberIdRef.current;
     if (!storedMember) {
       try {
         storedMember = sessionStorage.getItem(storageKey) || localStorage.getItem(storageKey);
@@ -108,7 +113,15 @@ export function RoomClient({
         `/api/rooms/${encodeURIComponent(code)}?${qs.toString()}`,
         { cache: "no-store" }
       );
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: { error?: string; ended?: boolean; room?: RoomState } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          data = {};
+        }
+      }
       if (res.status === 410 || data.ended || data.room?.ended) {
         setInCall(false);
         clearSession();
@@ -117,8 +130,30 @@ export function RoomClient({
         setLoading(false);
         return;
       }
+      if (res.status === 429 || res.status >= 500) {
+        if (roomRef.current) {
+          setDisconnected(true);
+        } else {
+          setError(
+            res.status === 429
+              ? "Server is busy right now. Please wait a moment and try again."
+              : data.error || "Temporary server issue while opening this room."
+          );
+        }
+        setLoading(false);
+        return;
+      }
       if (!res.ok) {
         setError(data.error || "Unable to open this room.");
+        setLoading(false);
+        return;
+      }
+      if (!data.room) {
+        if (roomRef.current) {
+          setDisconnected(true);
+        } else {
+          setError("Invalid room response from server.");
+        }
         setLoading(false);
         return;
       }
@@ -150,14 +185,14 @@ export function RoomClient({
       }
       setLoading(false);
     } catch {
-      if (room) {
+      if (roomRef.current) {
         setDisconnected(true);
       } else {
         setError("Connection error while checking this room.");
       }
       setLoading(false);
     }
-  }, [code, token, storageKey, memberId, room, saveSession, clearSession]);
+  }, [code, token, storageKey, saveSession, clearSession]);
 
   // Send immediate offline beacon when tab closes so partner sees Offline right away
   useEffect(() => {

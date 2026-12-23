@@ -196,6 +196,11 @@ export function FloatingVideoCall({
       }
     };
 
+    let attachedSocket: ReturnType<typeof getRoomSocket> | null = null;
+    let onSocketSignal:
+      | ((sig: { senderId?: string; kind?: string; payload?: unknown }) => void)
+      | null = null;
+
     const start = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
         setStatus("error");
@@ -287,14 +292,15 @@ export function FloatingVideoCall({
         };
 
         const socket = getRoomSocket({ roomCode, token: inviteToken, memberId });
-        const onSocketSignal = (sig: { senderId?: string; kind?: string; payload?: unknown }) => {
+        attachedSocket = socket;
+        onSocketSignal = (sig: { senderId?: string; kind?: string; payload?: unknown }) => {
           void handleIncomingSignal(sig);
         };
         socket.on("webrtc:signal", onSocketSignal);
 
-        // Fallback signal queue poll every 2.5s
+        // Fallback signal queue poll every 2.5s only when Socket.IO is disconnected
         const poll = async () => {
-          if (!active) return;
+          if (!active || socket.connected) return;
           try {
             const res = await apiFetch(
               `/api/rooms/${encodeURIComponent(roomCode)}/signal?token=${encodeURIComponent(inviteToken)}&memberId=${encodeURIComponent(memberId)}`,
@@ -326,6 +332,9 @@ export function FloatingVideoCall({
     return () => {
       active = false;
       if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (attachedSocket && onSocketSignal) {
+        attachedSocket.off("webrtc:signal", onSocketSignal);
+      }
       cleanupMedia();
     };
   }, [roomCode, inviteToken, memberId, isInitiator, sendSignal, cleanupMedia]);
