@@ -1,9 +1,10 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { Router } from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
 import { MemoryFile } from "../models/memory.js";
 import { Room, RoomMember } from "../models/room.js";
-import { resolveOwner } from "./memories.js";
+import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
 import {
   buildSignedUploadParams,
   buildThumbnailUrl,
@@ -14,12 +15,10 @@ const router = Router();
 
 const MAX_BYTES = 20 * 1024 * 1024; // 20 MB
 
-router.post("/sign", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
+router.use(requireAuth);
+
+router.post("/sign", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = String(req.user!._id);
 
   const schema = z.object({
     folderKind: z.enum(["users", "rooms", "memories"]).default("memories"),
@@ -33,13 +32,17 @@ router.post("/sign", async (req: Request, res: Response) => {
     return;
   }
 
-  if (parsed.data.folderKind === "rooms" && parsed.data.roomId && owner.userId) {
+  if (parsed.data.folderKind === "rooms" && parsed.data.roomId) {
+    if (!mongoose.isValidObjectId(parsed.data.roomId)) {
+      res.status(400).json({ error: "Invalid room reference." });
+      return;
+    }
     const room = await Room.findById(parsed.data.roomId);
     if (!room) {
       res.status(404).json({ error: "Room not found." });
       return;
     }
-    const isMember = await RoomMember.exists({ roomId: room._id, userId: owner.userId });
+    const isMember = await RoomMember.exists({ roomId: room._id, userId: req.user!._id });
     if (!isMember) {
       res.status(403).json({ error: "Not authorized to upload to this room." });
       return;
@@ -49,7 +52,7 @@ router.post("/sign", async (req: Request, res: Response) => {
   try {
     const signed = buildSignedUploadParams({
       folderKind: parsed.data.folderKind,
-      ownerId: owner.userId || owner.clientId || "guest",
+      ownerId,
       roomId: parsed.data.roomId,
       resourceType: parsed.data.resourceType,
     });
@@ -59,12 +62,9 @@ router.post("/sign", async (req: Request, res: Response) => {
   }
 });
 
-router.post("/files", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
+router.post("/files", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
+  const ownerIdStr = String(ownerId);
 
   const schema = z.object({
     publicId: z.string().min(3),
@@ -84,16 +84,31 @@ router.post("/files", async (req: Request, res: Response) => {
     return;
   }
 
+  // Verify the uploaded publicId and folder belong to this authenticated user's namespace
+  const expectedUserPrefix = `nearli/`;
+  if (
+    !parsed.data.publicId.startsWith(expectedUserPrefix) ||
+    (!parsed.data.folder.includes(ownerIdStr) && !parsed.data.publicId.includes(ownerIdStr))
+  ) {
+    res.status(403).json({ error: "Forbidden: media asset does not belong to your account namespace." });
+    return;
+  }
+
   const thumbnailUrl =
     parsed.data.resourceType !== "raw"
       ? buildThumbnailUrl(parsed.data.publicId, parsed.data.resourceType)
       : undefined;
 
   const file = await MemoryFile.create({
-    userId: owner.userId || undefined,
-    clientId: owner.clientId || undefined,
-    roomId: parsed.data.roomId || undefined,
-    memoryId: parsed.data.memoryId || undefined,
+    ownerId,
+    roomId:
+      parsed.data.roomId && mongoose.isValidObjectId(parsed.data.roomId)
+        ? parsed.data.roomId
+        : undefined,
+    memoryId:
+      parsed.data.memoryId && mongoose.isValidObjectId(parsed.data.memoryId)
+        ? parsed.data.memoryId
+        : undefined,
     publicId: parsed.data.publicId,
     secureUrl: parsed.data.secureUrl,
     thumbnailUrl,
@@ -108,34 +123,21 @@ router.post("/files", async (req: Request, res: Response) => {
   res.status(201).json({ file });
 });
 
-router.get("/files", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
-  const files = await MemoryFile.find(
-    owner.userId ? { userId: owner.userId } : { clientId: owner.clientId }
-  ).sort({ createdAt: -1 });
+router.get("/files", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
+  const files = await MemoryFile.find({ ownerId }).sort({ createdAt: -1 });
   res.json({ files });
 });
 
-router.delete("/files/:id", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
-  const file = await MemoryFile.findById(req.params.id);
-  if (!file) {
+router.delete("/files/:id", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
+  if (!mongoose.isValidObjectId(req.params.id)) {
     res.status(404).json({ error: "Media file not found." });
     return;
   }
-  const owns =
-    (owner.userId && file.userId && String(file.userId) === owner.userId) ||
-    (owner.clientId && file.clientId && file.clientId === owner.clientId);
-  if (!owns) {
-    res.status(403).json({ error: "Forbidden: you do not own this media file." });
+  const file = await MemoryFile.findOne({ _id: req.params.id, ownerId });
+  if (!file) {
+    res.status(404).json({ error: "Media file not found." });
     return;
   }
 

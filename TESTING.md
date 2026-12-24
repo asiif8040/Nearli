@@ -69,3 +69,26 @@ Automated tests mock or isolate external third-party media/hardware services. Pe
 1. Live two-browser camera & microphone WebRTC media streaming (`getUserMedia` + audio/video tracks).
 2. Real Cloudinary image upload from `/art-studio` and `/memories`.
 3. Live Render cold-start wake-up behavior on `https://nearli-web.vercel.app/start`.
+
+---
+
+## Authentication, Sessions & Memories Ownership
+
+- **Password Hashing:** Argon2id (`server/src/utils/crypto.ts`).
+- **Sessions & Cookies:** Server-generated opaque 32-byte tokens stored as SHA-256 hashes in MongoDB `sessions` with 7-day expiry (`revokedAt` set on logout/password reset). Delivered via `HttpOnly` cookie `nearli_session` (`secure: true, sameSite: "none"` in production; `sameSite: "lax"` locally).
+- **CSRF & CORS:** State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) verify `Origin` / `Referer` against `getAllowedOrigins()` (`APP_URL`, `https://nearli-web.vercel.app`, `http://localhost:3001`), and cookie-authenticated mutations require a trusted `Origin` or `Referer`.
+- **Memories & Media Ownership:** `/api/memories` and `/api/media` enforce `requireAuth` and derive `ownerId = req.user._id` exclusively from the verified session.
+- **Required Env Vars (`server/.env`):** `SESSION_SECRET`, `APP_URL`, `API_URL`, `MONGODB_URI`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` (optional `EMAIL_PROVIDER_API_KEY` for email verification/reset).
+- **Creating an Account:** Visit `/signup` (or `POST /api/auth/signup` with `{ email, password, name, city }`).
+
+### Legacy Memories Migration (`X-Nearli-Client-Id` → `ownerId`)
+
+Inspect legacy records first (dry-run, no writes):
+```bash
+cd server && npm run migrate:memories
+```
+Apply with automatic JSON backup:
+```bash
+cd server && npm run migrate:memories -- --apply
+```
+Records with a verified `userId` are migrated to `ownerId`; records with only a legacy `clientId` are isolated under `legacyOwnershipState: "unclaimed_legacy"` without being exposed to unauthenticated users.

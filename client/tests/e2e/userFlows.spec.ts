@@ -88,4 +88,23 @@ test.describe("NEARLI End-to-End User Flows", () => {
     await contextB.close();
     await contextC.close();
   });
+
+  test("Scenario F: Protected /memories redirects unauthenticated users and unlocks after signup", async ({
+    page,
+  }) => {
+    await page.goto("/memories", { waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/login\?next=%2Fmemories/, { timeout: 15000 });
+
+    await page.getByRole("link", { name: /Create an account/i }).click();
+    await expect(page).toHaveURL(/\/signup\?next=%2Fmemories/);
+
+    const uniqueEmail = `e2e-${Date.now()}@example.com`;
+    await page.locator("#signup-name").fill("E2E User");
+    await page.locator("#signup-email").fill(uniqueEmail);
+    await page.locator("#signup-password").fill("StrongPassword123!");
+    await page.getByRole("button", { name: /Create Account/i }).click();
+
+    await expect(page).toHaveURL(/\/memories/, { timeout: 15000 });
+    await expect(page.getByText(/Sign out \(E2E\)/i)).toBeVisible({ timeout: 10000 });
+  });
 });

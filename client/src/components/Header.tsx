@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 import { useRoomSession } from "./room/RoomSessionContext";
+import { useAuth } from "./auth/AuthContext";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -36,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
 export function Header() {
   const pathname = usePathname();
   const { session, getRoomHref } = useRoomSession();
+  const { user, logout } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [openDrop, setOpenDrop] = useState<string | null>(null);
@@ -155,7 +157,24 @@ export function Header() {
           </nav>
 
           {/* Primary Action */}
-          <div className="hidden lg:flex items-center">
+          <div className="hidden lg:flex items-center gap-3">
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="text-[12.5px] font-medium text-muted-brown hover:text-espresso transition"
+                title={`Signed in as ${user.email}`}
+              >
+                Sign out ({user.name.split(" ")[0]})
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                className="text-[12.5px] font-medium text-muted-brown hover:text-espresso transition"
+              >
+                Sign in
+              </Link>
+            )}
             <Link
               href={session ? getRoomHref() : "/start"}
               className="group inline-flex items-center gap-2 rounded-full bg-[#C91670] px-5 py-2.5 text-[12.5px] font-medium tracking-[0.03em] text-pure-white shadow-[0_10px_24px_-12px_rgba(201,22,112,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-[#A6115B] active:scale-[0.98]"

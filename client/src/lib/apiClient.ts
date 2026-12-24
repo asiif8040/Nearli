@@ -28,26 +28,6 @@ function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
-const CLIENT_ID_KEY = "nearli_client_id_v1";
-
-export function getNearliClientId(): string {
-  if (typeof window === "undefined") return "";
-  try {
-    let id = localStorage.getItem(CLIENT_ID_KEY) || "";
-    if (!id || !/^[a-zA-Z0-9_-]{8,80}$/.test(id)) {
-      const rand =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `nearli-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      id = rand;
-      localStorage.setItem(CLIENT_ID_KEY, id);
-    }
-    return id;
-  } catch {
-    return "";
-  }
-}
-
 export function apiUrl(path: string): string {
   const normalized = path.startsWith("/") ? path : `/${path}`;
   return `${API_BASE_URL}${normalized}`;
@@ -65,10 +45,6 @@ export async function apiFetch(
   const headers = new Headers(rest.headers);
   if (rest.body && typeof rest.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
-  }
-  const clientId = getNearliClientId();
-  if (clientId && !headers.has("X-Nearli-Client-Id")) {
-    headers.set("X-Nearli-Client-Id", clientId);
   }
 
   const controller = new AbortController();

@@ -6,8 +6,10 @@ import {
   Session,
   User,
 } from "../models/auth.js";
+import { env } from "../config/env.js";
 import {
   authRateLimiter,
+  getClearCookieOptions,
   getCookieOptions,
   requireAuth,
   SESSION_COOKIE_NAME,
@@ -135,7 +137,7 @@ router.post("/logout", requireAuth, async (req: AuthenticatedRequest, res) => {
   if (req.sessionId) {
     await Session.updateOne({ _id: req.sessionId }, { $set: { revokedAt: new Date() } });
   }
-  res.clearCookie(SESSION_COOKIE_NAME, { path: "/" });
+  res.clearCookie(SESSION_COOKIE_NAME, getClearCookieOptions());
   res.json({ ok: true });
 });
 
@@ -184,6 +186,10 @@ router.post("/verify-email", authRateLimiter, async (req, res) => {
 });
 
 router.post("/resend-verification", authRateLimiter, requireAuth, async (req: AuthenticatedRequest, res) => {
+  if (!env.EMAIL_PROVIDER_API_KEY) {
+    res.status(503).json({ error: "Email delivery is not configured on this server." });
+    return;
+  }
   const u = req.user!;
   if (!u.emailVerified) {
     const raw = generateOpaqueToken(32);
@@ -198,6 +204,10 @@ router.post("/resend-verification", authRateLimiter, requireAuth, async (req: Au
 });
 
 router.post("/forgot-password", authRateLimiter, async (req, res) => {
+  if (!env.EMAIL_PROVIDER_API_KEY) {
+    res.status(503).json({ error: "Password reset email delivery is not configured on this server." });
+    return;
+  }
   const email = typeof req.body?.email === "string" ? req.body.email.toLowerCase().trim() : "";
   if (email) {
     const user = await User.findOne({ email });

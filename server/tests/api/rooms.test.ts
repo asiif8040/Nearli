@@ -122,11 +122,16 @@ describe("Room Lifecycle API (isolated MongoDB)", () => {
   });
 
   it("prevents non-owner from ending room, allows owner end (410), and preserves saved memories", async () => {
-    const clientId = "test-owner-client-12345";
-    const memRes = await request(ctx.app)
+    const authAgent = request.agent(ctx.app);
+    const signupRes = await authAgent
+      .post("/api/auth/signup")
+      .set("Origin", ORIGIN)
+      .send({ email: "owner-room@example.com", password: "Password123!", name: "OwnerUser" });
+    expect(signupRes.status).toBe(201);
+
+    const memRes = await authAgent
       .post("/api/memories")
       .set("Origin", ORIGIN)
-      .set("X-Nearli-Client-Id", clientId)
       .send({ type: "letter", title: "Keepsake", note: "Stay safe" });
     expect(memRes.status).toBe(201);
 
@@ -163,10 +168,9 @@ describe("Room Lifecycle API (isolated MongoDB)", () => {
     expect(getAfter.status).toBe(410);
 
     // Saved memories remain untouched
-    const memCheck = await request(ctx.app)
+    const memCheck = await authAgent
       .get("/api/memories")
-      .set("Origin", ORIGIN)
-      .set("X-Nearli-Client-Id", clientId);
+      .set("Origin", ORIGIN);
     expect(memCheck.status).toBe(200);
     expect(memCheck.body.memories).toHaveLength(1);
   });

@@ -1,72 +1,29 @@
-import type { Request, Response } from "express";
+import type { Response } from "express";
 import { Router } from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
-import { Session, User } from "../models/auth.js";
-import { Memory, MemoryFile, type IMemory } from "../models/memory.js";
-import { SESSION_COOKIE_NAME } from "../middleware/auth.js";
+import { Memory, MemoryFile } from "../models/memory.js";
+import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
 import { deleteCloudinaryAsset } from "../services/cloudinary.js";
-import { hashToken } from "../utils/crypto.js";
 
 const router = Router();
 
-export async function resolveOwner(
-  req: Request
-): Promise<{ userId?: string; clientId?: string } | null> {
-  const rawToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-  if (rawToken) {
-    const session = await Session.findOne({
-      tokenHash: hashToken(rawToken),
-      revokedAt: { $exists: false },
-      expiresAt: { $gt: new Date() },
-    });
-    if (session) {
-      const user = await User.findById(session.userId);
-      if (user) return { userId: String(user._id) };
-    }
-  }
+router.use(requireAuth);
 
-  const headerId = req.headers["x-nearli-client-id"];
-  const clientId = typeof headerId === "string" ? headerId.trim() : "";
-  if (clientId && /^[a-zA-Z0-9_-]{8,80}$/.test(clientId)) {
-    return { clientId };
-  }
-  return null;
-}
-
-function ownerFilter(owner: { userId?: string; clientId?: string }) {
-  if (owner.userId) {
-    return { $or: [{ userId: owner.userId }, { partnerUserId: owner.userId }] };
-  }
-  return { clientId: owner.clientId };
-}
-
-function isOwnerOf(doc: IMemory, owner: { userId?: string; clientId?: string }): boolean {
-  if (owner.userId && doc.userId && String(doc.userId) === owner.userId) return true;
-  if (owner.clientId && doc.clientId && doc.clientId === owner.clientId) return true;
-  return false;
-}
-
-router.get("/", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
-
+router.get("/", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
   const typeFilter = typeof req.query.type === "string" ? req.query.type : undefined;
-  const query: Record<string, unknown> = ownerFilter(owner);
+  const query: Record<string, unknown> = { ownerId };
   if (typeFilter) query.type = typeFilter;
 
-  const memories = await Memory.find(query).populate("files").sort({ createdAt: -1 });
+  const memories = await Memory.find(query)
+    .populate({ path: "files", match: { ownerId } })
+    .sort({ createdAt: -1 });
   res.json({ memories });
 });
 
-router.post("/", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
+router.post("/", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
 
   const schema = z.object({
     type: z.enum(["photo", "scrapbook", "artwork", "coloring", "letter", "countdown"]),
@@ -75,7 +32,6 @@ router.post("/", async (req: Request, res: Response) => {
     tags: z.array(z.string()).max(10).optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
     roomId: z.string().optional(),
-    partnerUserId: z.string().optional(),
     fileIds: z.array(z.string()).max(8).optional(),
   });
   const parsed = schema.safeParse(req.body);
@@ -84,44 +40,52 @@ router.post("/", async (req: Request, res: Response) => {
     return;
   }
 
+  let verifiedFileIds: mongoose.Types.ObjectId[] = [];
+  if (parsed.data.fileIds?.length) {
+    const validIds = parsed.data.fileIds.filter((id) => mongoose.isValidObjectId(id));
+    if (validIds.length !== parsed.data.fileIds.length) {
+      res.status(400).json({ error: "Invalid media file reference." });
+      return;
+    }
+    const ownedFiles = await MemoryFile.find({ _id: { $in: validIds }, ownerId }).select("_id");
+    if (ownedFiles.length !== validIds.length) {
+      res.status(403).json({ error: "Forbidden: one or more attached files do not belong to you." });
+      return;
+    }
+    verifiedFileIds = ownedFiles.map((f) => f._id as mongoose.Types.ObjectId);
+  }
+
+  const roomId =
+    parsed.data.roomId && mongoose.isValidObjectId(parsed.data.roomId)
+      ? parsed.data.roomId
+      : undefined;
+
   const memory = await Memory.create({
-    userId: owner.userId || undefined,
-    clientId: owner.clientId || undefined,
-    partnerUserId: parsed.data.partnerUserId || undefined,
-    roomId: parsed.data.roomId || undefined,
+    ownerId,
+    roomId,
     type: parsed.data.type,
     title: parsed.data.title.trim(),
     note: parsed.data.note?.trim(),
     tags: parsed.data.tags || [],
     meta: parsed.data.meta || {},
-    files: parsed.data.fileIds || [],
+    files: verifiedFileIds,
   });
 
-  if (parsed.data.fileIds?.length) {
+  if (verifiedFileIds.length > 0) {
     await MemoryFile.updateMany(
-      { _id: { $in: parsed.data.fileIds }, ...(owner.userId ? { userId: owner.userId } : { clientId: owner.clientId }) },
+      { _id: { $in: verifiedFileIds }, ownerId },
       { $set: { memoryId: memory._id } }
     );
   }
 
-  const populated = await memory.populate("files");
+  const populated = await memory.populate({ path: "files", match: { ownerId } });
   res.status(201).json({ memory: populated });
 });
 
-router.patch("/:id", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
-    return;
-  }
-
-  const memory = await Memory.findById(req.params.id);
-  if (!memory) {
+router.patch("/:id", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
+  if (!mongoose.isValidObjectId(req.params.id)) {
     res.status(404).json({ error: "Memory not found." });
-    return;
-  }
-  if (!isOwnerOf(memory, owner)) {
-    res.status(403).json({ error: "Forbidden." });
     return;
   }
 
@@ -136,36 +100,38 @@ router.patch("/:id", async (req: Request, res: Response) => {
     return;
   }
 
-  if (parsed.data.title !== undefined) memory.title = parsed.data.title.trim();
-  if (parsed.data.note !== undefined) memory.note = parsed.data.note.trim();
-  if (parsed.data.meta !== undefined) {
-    memory.meta = { ...(memory.meta || {}), ...parsed.data.meta };
-  }
-  await memory.save();
-
-  const populated = await memory.populate("files");
-  res.json({ memory: populated });
-});
-
-router.delete("/:id", async (req: Request, res: Response) => {
-  const owner = await resolveOwner(req);
-  if (!owner) {
-    res.status(401).json({ error: "Authentication or client identity required." });
+  const existing = await Memory.findOne({ _id: req.params.id, ownerId });
+  if (!existing) {
+    res.status(404).json({ error: "Memory not found." });
     return;
   }
 
-  const memory = await Memory.findById(req.params.id);
+  if (parsed.data.title !== undefined) existing.title = parsed.data.title.trim();
+  if (parsed.data.note !== undefined) existing.note = parsed.data.note.trim();
+  if (parsed.data.meta !== undefined) {
+    existing.meta = { ...(existing.meta || {}), ...parsed.data.meta };
+  }
+  await existing.save();
+
+  const populated = await existing.populate({ path: "files", match: { ownerId } });
+  res.json({ memory: populated });
+});
+
+router.delete("/:id", async (req: AuthenticatedRequest, res: Response) => {
+  const ownerId = req.user!._id;
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    res.status(404).json({ error: "Memory not found." });
+    return;
+  }
+
+  const memory = await Memory.findOne({ _id: req.params.id, ownerId });
   if (!memory) {
     res.status(404).json({ error: "Memory not found." });
     return;
   }
-  if (!isOwnerOf(memory, owner)) {
-    res.status(403).json({ error: "Only the memory creator can permanently delete it." });
-    return;
-  }
 
   if (memory.files.length > 0) {
-    const files = await MemoryFile.find({ _id: { $in: memory.files } });
+    const files = await MemoryFile.find({ _id: { $in: memory.files }, ownerId });
     for (const f of files) {
       await deleteCloudinaryAsset(f.publicId, f.resourceType);
       await f.deleteOne();

@@ -58,6 +58,16 @@ export function getCookieOptions() {
   };
 }
 
+export function getClearCookieOptions() {
+  const isProd = env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: (isProd ? "none" : "lax") as "none" | "lax",
+    path: "/",
+  };
+}
+
 /**
  * Verifies HttpOnly session cookie against MongoDB Session + explicit expiration check.
  */
@@ -112,13 +122,37 @@ export function requireTrustedOrigin(
     next();
     return;
   }
+  const allowed = new Set(getAllowedOrigins());
   const origin = req.headers.origin;
   if (origin) {
-    const allowed = new Set(getAllowedOrigins());
     if (!allowed.has(origin.replace(/\/+$/, ""))) {
       res.status(403).json({ error: "Untrusted request origin." });
       return;
     }
+    next();
+    return;
+  }
+
+  const referer = req.headers.referer;
+  if (referer) {
+    try {
+      const refOrigin = new URL(referer).origin;
+      if (!allowed.has(refOrigin.replace(/\/+$/, ""))) {
+        res.status(403).json({ error: "Untrusted request referer." });
+        return;
+      }
+      next();
+      return;
+    } catch {
+      res.status(403).json({ error: "Invalid request referer." });
+      return;
+    }
+  }
+
+  // Cookie-authenticated state changes must carry a trusted Origin or Referer
+  if (req.cookies?.[SESSION_COOKIE_NAME]) {
+    res.status(403).json({ error: "Origin or Referer required for authenticated mutations." });
+    return;
   }
   next();
 }
