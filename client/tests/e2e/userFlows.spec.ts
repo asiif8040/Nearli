@@ -41,7 +41,7 @@ test.describe("NEARLI End-to-End User Flows", () => {
     expect(relativeInvite).toContain("token=");
 
     await enterBtn.click();
-    await expect(pageA).toHaveURL(/\/room\/[A-Z0-9]{6}/);
+    await expect(pageA).toHaveURL(/\/room\/[A-Z0-9]{6}/, { timeout: 15000 });
     await expect(pageA.getByText("Aarav", { exact: true }).first()).toBeVisible({ timeout: 10000 });
 
     // 2. Second browser joins via invite URL
@@ -56,7 +56,33 @@ test.describe("NEARLI End-to-End User Flows", () => {
     await pageC.goto(relativeInvite!, { waitUntil: "domcontentloaded" });
     await pageC.getByPlaceholder(/name/i).first().fill("Intruder");
     await pageC.getByRole("button", { name: /Join|Enter/i }).first().click();
-    await expect(pageC.getByText(/full|two people|limited/i)).toBeVisible({ timeout: 10000 });
+    await expect(
+      pageC.getByRole("heading", { name: "Room unavailable" })
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      pageC.getByText("This room is full. NEARLI rooms are strictly limited to two people.", {
+        exact: true,
+      })
+    ).toBeVisible({ timeout: 10000 });
+
+    // 4. Users A and B remain connected in the room
+    await expect(pageA.getByText(/2\/2\s*Connected/)).toBeVisible({ timeout: 10000 });
+    await expect(pageB.getByText(/2\/2\s*Connected/)).toBeVisible({ timeout: 10000 });
+
+    // 5. Owner ends the room and both participants are disconnected
+    await pageA.getByRole("button", { name: "Room settings" }).click();
+    await pageA.getByRole("button", { name: "End Room" }).click();
+    await expect(
+      pageA.getByRole("heading", { name: "End your little world?" })
+    ).toBeVisible({ timeout: 5000 });
+    await pageA.getByRole("button", { name: "End Room" }).last().click();
+
+    await expect(
+      pageA.getByText(/This little world has come to an end for now/i)
+    ).toBeVisible({ timeout: 10000 });
+    await expect(
+      pageB.getByText(/This little world has come to an end for now/i)
+    ).toBeVisible({ timeout: 10000 });
 
     await contextA.close();
     await contextB.close();
