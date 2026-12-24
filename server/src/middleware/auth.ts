@@ -19,6 +19,14 @@ export const authRateLimiter = rateLimit({
   message: { error: "Too many authentication attempts. Please try again shortly." },
 });
 
+export const inviteEmailRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many invitation emails sent. Please wait a few minutes and try again." },
+});
+
 export const apiRateLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 240,

@@ -31,11 +31,21 @@ import {
 } from "@/lib/apiClient";
 import { buildInviteUrl, parseInviteInput } from "@/lib/inviteUrl";
 
+interface EmailInviteStatus {
+  attempted: boolean;
+  delivered: boolean;
+  sandboxed: boolean;
+  recipient?: string;
+  error?: string;
+}
+
 interface CreatedRoomInfo {
   code: string;
   inviteToken: string;
   inviteUrl: string;
+  memberId: string;
   mode: ExperienceMode;
+  emailInvite?: EmailInviteStatus;
 }
 
 export function StartRoomClient({
@@ -72,6 +82,7 @@ export function StartRoomClient({
   const [copied, setCopied] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [retryingEmail, setRetryingEmail] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const stopPreview = () => {
@@ -139,6 +150,11 @@ export function StartRoomClient({
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading || createInFlightRef.current) return;
+    const cleanPartnerEmail = email.trim();
+    if (cleanPartnerEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanPartnerEmail)) {
+      setError("Please enter a valid partner email address (or leave it blank).");
+      return;
+    }
     createInFlightRef.current = true;
     setLoading(true);
     setError(null);
@@ -168,7 +184,12 @@ export function StartRoomClient({
       const res = await apiFetch("/api/rooms", {
         method: "POST",
         timeoutMs: 25000,
-        body: JSON.stringify({ mode, displayName, city }),
+        body: JSON.stringify({
+          mode,
+          displayName,
+          city,
+          ...(cleanPartnerEmail ? { partnerEmail: cleanPartnerEmail } : {}),
+        }),
       });
 
       const { data } = await parseApiJson<{
@@ -176,6 +197,7 @@ export function StartRoomClient({
         room?: { code?: string };
         inviteToken?: string;
         memberId?: string;
+        emailInvite?: EmailInviteStatus;
       }>(res);
 
       if (!res.ok) {
@@ -214,7 +236,14 @@ export function StartRoomClient({
       });
 
       stopPreview();
-      setCreatedRoom({ code, inviteToken, inviteUrl, mode });
+      setCreatedRoom({
+        code,
+        inviteToken,
+        inviteUrl,
+        memberId,
+        mode,
+        emailInvite: data.emailInvite,
+      });
     } catch (err) {
       setBackendState("degraded");
       const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
@@ -247,6 +276,60 @@ export function StartRoomClient({
     }
     setError(null);
     router.push(`/room/${parsed.code}?token=${encodeURIComponent(parsed.token)}`);
+  };
+
+  const handleRetryInviteEmail = async () => {
+    if (!createdRoom?.emailInvite?.recipient || retryingEmail) return;
+    setRetryingEmail(true);
+    try {
+      const res = await apiFetch(`/api/rooms/${encodeURIComponent(createdRoom.code)}/invite-email`, {
+        method: "POST",
+        body: JSON.stringify({
+          token: createdRoom.inviteToken,
+          memberId: createdRoom.memberId,
+          recipientEmail: createdRoom.emailInvite.recipient,
+        }),
+      });
+      const { data } = await parseApiJson<{
+        delivered?: boolean;
+        sandboxed?: boolean;
+        recipient?: string;
+        error?: string;
+      }>(res);
+      setCreatedRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              emailInvite: {
+                attempted: true,
+                delivered: Boolean(res.ok && data?.delivered),
+                sandboxed: Boolean(res.ok && data?.sandboxed),
+                recipient: prev.emailInvite?.recipient,
+                error: res.ok
+                  ? undefined
+                  : data?.error || "Could not deliver invitation email. Share the link below.",
+              },
+            }
+          : prev
+      );
+    } catch {
+      setCreatedRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              emailInvite: {
+                attempted: true,
+                delivered: false,
+                sandboxed: false,
+                recipient: prev.emailInvite?.recipient,
+                error: "Network error while retrying invitation email.",
+              },
+            }
+          : prev
+      );
+    } finally {
+      setRetryingEmail(false);
+    }
   };
 
   const handleCopyInvite = async () => {
@@ -495,6 +578,39 @@ export function StartRoomClient({
                   </button>
                 </div>
               </div>
+
+              {createdRoom.emailInvite?.attempted && (
+                <div
+                  role="status"
+                  className={cn(
+                    "rounded-2xl border px-4 py-3 text-xs leading-relaxed flex flex-wrap items-center justify-between gap-2",
+                    createdRoom.emailInvite.delivered
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                      : createdRoom.emailInvite.sandboxed
+                        ? "border-amber-200 bg-amber-50 text-amber-900"
+                        : "border-[#C91670]/35 bg-[#F5D5E5]/55 text-[#302823]"
+                  )}
+                >
+                  <span>
+                    {createdRoom.emailInvite.delivered
+                      ? `Invitation email sent to ${createdRoom.emailInvite.recipient}.`
+                      : createdRoom.emailInvite.sandboxed
+                        ? `Sandbox mode: invitation email validated for ${createdRoom.emailInvite.recipient} (not delivered in sandbox mode).`
+                        : createdRoom.emailInvite.error ||
+                          "Invitation email could not be delivered. You can share the invite link directly."}
+                  </span>
+                  {!createdRoom.emailInvite.delivered && !createdRoom.emailInvite.sandboxed && (
+                    <button
+                      type="button"
+                      disabled={retryingEmail}
+                      onClick={() => void handleRetryInviteEmail()}
+                      className="rounded-full border border-[#302823]/20 bg-pure-white px-3 py-1 text-[11px] font-semibold text-[#302823] hover:border-[#C91670] disabled:opacity-50"
+                    >
+                      {retryingEmail ? "Retrying…" : "Retry Email"}
+                    </button>
+                  )}
+                </div>
+              )}
 
               <button
                 type="button"

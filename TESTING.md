@@ -92,3 +92,24 @@ Apply with automatic JSON backup:
 cd server && npm run migrate:memories -- --apply
 ```
 Records with a verified `userId` are migrated to `ownerId`; records with only a legacy `clientId` are isolated under `legacyOwnershipState: "unclaimed_legacy"` without being exposed to unauthenticated users.
+
+---
+
+## Mailjet Transactional Email Integration
+
+NEARLI uses **Mailjet Send API v3.1** (`server/src/services/email/`) for partner room invitations, signup email verification, and password resets.
+
+### Required Backend Environment Variables (Render / `server/.env`)
+- `EMAIL_PROVIDER=mailjet`
+- `MJ_APIKEY_PUBLIC=<your Mailjet API Key>`
+- `MJ_APIKEY_PRIVATE=<your Mailjet Secret Key>`
+- `EMAIL_FROM=<verified active Mailjet sender email>`
+- `EMAIL_FROM_NAME=NEARLI`
+- `MAILJET_SANDBOX_MODE=true` (for dev/CI payload validation) or `false` (live sending)
+
+**Security rule:** Never place `MJ_APIKEY_PUBLIC` or `MJ_APIKEY_PRIVATE` in Vercel or prefix them with `NEXT_PUBLIC_`.
+
+### Sandbox vs. Real Test Email vs. Production
+1. **Sandbox Mode (`MAILJET_SANDBOX_MODE=true`):** Calls Mailjet v3.1 with `SandboxMode: true`. Mailjet validates credentials and message structure without delivering an email (`delivered: false, sandboxed: true`).
+2. **Real Test Email (`MAILJET_SANDBOX_MODE=false`):** Sends real email from your active verified `EMAIL_FROM` sender to controlled test recipient inboxes (subject to Mailjet free/sender restrictions).
+3. **Production Custom Domain (Future):** Production branded sending requires a custom domain verified in Mailjet with **SPF** and **DKIM** DNS records configured, updating `EMAIL_FROM` (e.g. `no-reply@yourdomain.com`), and setting `MAILJET_SANDBOX_MODE=false` in Render.

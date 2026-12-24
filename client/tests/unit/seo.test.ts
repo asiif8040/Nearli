@@ -41,7 +41,9 @@ describe("SEO & Domain Configuration", () => {
     }
   });
 
-  it("keeps API_BASE_URL pointing to the backend API", () => {
+  it("keeps API_BASE_URL pointing to the backend API and never exposes Mailjet secrets", () => {
     expect(API_BASE_URL).toMatch(/localhost:4000|nearli-backend\.onrender\.com/);
+    expect(process.env.NEXT_PUBLIC_MJ_APIKEY_PUBLIC).toBeUndefined();
+    expect(process.env.NEXT_PUBLIC_MJ_APIKEY_PRIVATE).toBeUndefined();
   });
 });

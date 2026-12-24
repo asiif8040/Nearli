@@ -16,8 +16,21 @@ const envSchema = z.object({
   SESSION_SECRET: z.string().min(16).default("nearli-dev-session-secret-change-in-prod"),
   APP_URL: z.string().default("http://localhost:3001"),
   API_URL: z.string().default("http://localhost:4000"),
-  EMAIL_PROVIDER_API_KEY: z.string().optional().default(""),
-  EMAIL_FROM: z.string().default("NEARLI <no-reply@nearli.app>"),
+  EMAIL_PROVIDER: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.enum(["mailjet", "disabled"]).default("mailjet")
+  ),
+  MJ_APIKEY_PUBLIC: z.string().optional().default(""),
+  MJ_APIKEY_PRIVATE: z.string().optional().default(""),
+  EMAIL_FROM: z.string().optional().default(""),
+  EMAIL_FROM_NAME: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().default("NEARLI")
+  ),
+  MAILJET_SANDBOX_MODE: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.enum(["true", "false"]).default("true").transform((v) => v === "true")
+  ),
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(""),
   CLOUDINARY_API_KEY: z.string().optional().default(""),
   CLOUDINARY_API_SECRET: z.string().optional().default(""),

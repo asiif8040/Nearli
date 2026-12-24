@@ -1,5 +1,9 @@
 import crypto from "crypto";
 import { Router } from "express";
+import { z } from "zod";
+import { env } from "../config/env.js";
+import { inviteEmailRateLimiter } from "../middleware/auth.js";
+import { sendPartnerInviteEmail } from "../services/email.js";
 import {
   createRoom,
   endRoom,
@@ -98,22 +102,135 @@ function isValidCastlesState(s: unknown): boolean {
   );
 }
 
+const partnerEmailSchema = z.string().trim().email().max(160);
+
 router.post("/", async (req, res) => {
   try {
     const body = req.body ?? {};
     const mode: ExperienceMode = body.mode === "friends" ? "friends" : "couple";
     const displayName = typeof body.displayName === "string" ? body.displayName : "";
     const city = typeof body.city === "string" ? body.city : undefined;
+    const rawPartnerEmail = typeof body.partnerEmail === "string" ? body.partnerEmail.trim() : "";
+
+    if (rawPartnerEmail) {
+      const validEmail = partnerEmailSchema.safeParse(rawPartnerEmail);
+      if (!validEmail.success) {
+        res.status(400).json({ error: "Please enter a valid partner email address." });
+        return;
+      }
+    }
 
     const { room, memberId } = await createRoom(mode, displayName, city);
+
+    let emailInvite:
+      | {
+          attempted: boolean;
+          delivered: boolean;
+          sandboxed: boolean;
+          recipient?: string;
+          error?: string;
+        }
+      | undefined;
+
+    if (rawPartnerEmail) {
+      const appUrl = env.APP_URL.replace(/\/+$/, "");
+      const inviteUrl = `${appUrl}/room/${room.code}?token=${encodeURIComponent(room.inviteToken)}`;
+      try {
+        const emailRes = await sendPartnerInviteEmail(
+          rawPartnerEmail,
+          room.members[0]?.name || "Your partner",
+          inviteUrl,
+          room.mode
+        );
+        emailInvite = {
+          attempted: true,
+          delivered: emailRes.delivered,
+          sandboxed: emailRes.sandboxed,
+          recipient: rawPartnerEmail,
+          ...(emailRes.skipped ? { error: emailRes.error || "Email service is not configured." } : {}),
+        };
+      } catch {
+        emailInvite = {
+          attempted: true,
+          delivered: false,
+          sandboxed: false,
+          recipient: rawPartnerEmail,
+          error: "Room created, but invitation email could not be delivered. Share the link below or retry.",
+        };
+      }
+    }
 
     res.status(201).json({
       room: sanitizeRoom(room),
       inviteToken: room.inviteToken,
       memberId,
+      ...(emailInvite ? { emailInvite } : {}),
     });
   } catch {
     res.status(500).json({ error: "Unable to create private room right now." });
+  }
+});
+
+router.post("/:code/invite-email", inviteEmailRateLimiter, async (req, res) => {
+  const code = String(req.params.code).toUpperCase();
+  const body = req.body ?? {};
+  const token = typeof body.token === "string" ? body.token : "";
+  const memberId = typeof body.memberId === "string" ? body.memberId : "";
+  const rawEmail = typeof body.recipientEmail === "string" ? body.recipientEmail.trim() : "";
+
+  const parsedEmail = partnerEmailSchema.safeParse(rawEmail);
+  if (!parsedEmail.success) {
+    res.status(400).json({ error: "Please enter a valid recipient email address." });
+    return;
+  }
+
+  const room = await hydrateRoomFromDb(code);
+  if (!room) {
+    res.status(404).json({ error: "Room not found or expired." });
+    return;
+  }
+  if (room.ended) {
+    res.status(410).json({ ended: true, error: ENDED_MESSAGE });
+    return;
+  }
+  if (!verifyToken(room.inviteToken, token)) {
+    res.status(403).json({ error: "Invalid invitation token." });
+    return;
+  }
+  const member = room.members.find((m) => m.id === memberId);
+  if (!member) {
+    res.status(403).json({ error: "Only room participants can send room invitations." });
+    return;
+  }
+
+  const appUrl = env.APP_URL.replace(/\/+$/, "");
+  const inviteUrl = `${appUrl}/room/${room.code}?token=${encodeURIComponent(room.inviteToken)}`;
+  try {
+    const emailRes = await sendPartnerInviteEmail(
+      parsedEmail.data,
+      member.name,
+      inviteUrl,
+      room.mode
+    );
+    if (emailRes.skipped) {
+      res.status(503).json({
+        delivered: false,
+        sandboxed: false,
+        error: emailRes.error || "Email service is not configured.",
+      });
+      return;
+    }
+    res.json({
+      delivered: emailRes.delivered,
+      sandboxed: emailRes.sandboxed,
+      recipient: parsedEmail.data,
+    });
+  } catch {
+    res.status(502).json({
+      delivered: false,
+      sandboxed: false,
+      error: "Could not deliver invitation email. Please copy and share the invite link directly.",
+    });
   }
 });
 

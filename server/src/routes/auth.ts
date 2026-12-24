@@ -22,6 +22,7 @@ import {
   verifyPassword,
 } from "../utils/crypto.js";
 import {
+  isEmailConfigured,
   sendPasswordChangedEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
@@ -186,7 +187,7 @@ router.post("/verify-email", authRateLimiter, async (req, res) => {
 });
 
 router.post("/resend-verification", authRateLimiter, requireAuth, async (req: AuthenticatedRequest, res) => {
-  if (!env.EMAIL_PROVIDER_API_KEY) {
+  if (!isEmailConfigured()) {
     res.status(503).json({ error: "Email delivery is not configured on this server." });
     return;
   }
@@ -204,7 +205,7 @@ router.post("/resend-verification", authRateLimiter, requireAuth, async (req: Au
 });
 
 router.post("/forgot-password", authRateLimiter, async (req, res) => {
-  if (!env.EMAIL_PROVIDER_API_KEY) {
+  if (!isEmailConfigured()) {
     res.status(503).json({ error: "Password reset email delivery is not configured on this server." });
     return;
   }
