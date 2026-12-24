@@ -200,4 +200,94 @@ describe("Room Lifecycle API (isolated MongoDB)", () => {
       .send({ token: "expired-token", displayName: "Late" });
     expect(joinExpired.status).toBe(404);
   });
+
+  it("enforces atomic 2-person cap under simultaneous join requests", async () => {
+    const createRes = await request(ctx.app)
+      .post("/api/rooms")
+      .set("Origin", ORIGIN)
+      .send({ mode: "couple", displayName: "Host" });
+    const { room, inviteToken } = createRes.body;
+
+    const [j1, j2] = await Promise.all([
+      request(ctx.app)
+        .post(`/api/rooms/${room.code}/join`)
+        .set("Origin", ORIGIN)
+        .send({ token: inviteToken, displayName: "PartnerA" }),
+      request(ctx.app)
+        .post(`/api/rooms/${room.code}/join`)
+        .set("Origin", ORIGIN)
+        .send({ token: inviteToken, displayName: "PartnerB" }),
+    ]);
+
+    const statuses = [j1.status, j2.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 403]);
+
+    const dbRoom = await mongoose.connection.db!.collection("rooms").findOne({ code: room.code });
+    expect(dbRoom?.members).toHaveLength(2);
+  });
+
+  it("preserves both updates during concurrent game move and room note mutations", async () => {
+    const createRes = await request(ctx.app)
+      .post("/api/rooms")
+      .set("Origin", ORIGIN)
+      .send({ mode: "couple", displayName: "P1" });
+    const { room, inviteToken, memberId: p1 } = createRes.body;
+
+    const joinRes = await request(ctx.app)
+      .post(`/api/rooms/${room.code}/join`)
+      .set("Origin", ORIGIN)
+      .send({ token: inviteToken, displayName: "P2" });
+    const p2 = joinRes.body.memberId;
+
+    const [tttRes, noteRes] = await Promise.all([
+      request(ctx.app)
+        .post(`/api/rooms/${room.code}/tictactoe`)
+        .set("Origin", ORIGIN)
+        .send({ token: inviteToken, memberId: p1, action: "move", index: 4 }),
+      request(ctx.app)
+        .post(`/api/rooms/${room.code}/state`)
+        .set("Origin", ORIGIN)
+        .send({ token: inviteToken, memberId: p2, message: "Concurrent note" }),
+    ]);
+
+    expect(tttRes.status).toBe(200);
+    expect(noteRes.status).toBe(200);
+
+    const dbRoom = await mongoose.connection.db!.collection("rooms").findOne({ code: room.code });
+    expect(dbRoom?.ticTacToeState?.board?.[4]).toBe(0);
+    expect(
+      (dbRoom?.messages as Array<{ text: string }>).some((m) => m.text === "Concurrent note")
+    ).toBe(true);
+    expect(dbRoom?.ttlExpireAt).toBeInstanceOf(Date);
+  });
+
+  it("keeps WebRTC HTTP fallback signals ephemeral and out of MongoDB", async () => {
+    const createRes = await request(ctx.app)
+      .post("/api/rooms")
+      .set("Origin", ORIGIN)
+      .send({ mode: "couple", displayName: "Caller1" });
+    const { room, inviteToken, memberId: p1 } = createRes.body;
+
+    const joinRes = await request(ctx.app)
+      .post(`/api/rooms/${room.code}/join`)
+      .set("Origin", ORIGIN)
+      .send({ token: inviteToken, displayName: "Caller2" });
+    const p2 = joinRes.body.memberId;
+
+    const pushRes = await request(ctx.app)
+      .post(`/api/rooms/${room.code}/signal`)
+      .set("Origin", ORIGIN)
+      .send({ token: inviteToken, senderId: p1, kind: "offer", payload: { sdp: "v=0" } });
+    expect(pushRes.status).toBe(200);
+
+    const dbRoom = await mongoose.connection.db!.collection("rooms").findOne({ code: room.code });
+    expect((dbRoom as Record<string, unknown>)?.signals).toBeUndefined();
+
+    const pullRes = await request(ctx.app)
+      .get(`/api/rooms/${room.code}/signal?token=${encodeURIComponent(inviteToken)}&memberId=${encodeURIComponent(p2)}`)
+      .set("Origin", ORIGIN);
+    expect(pullRes.status).toBe(200);
+    expect(pullRes.body.signals).toHaveLength(1);
+    expect(pullRes.body.signals[0].kind).toBe("offer");
+  });
 });

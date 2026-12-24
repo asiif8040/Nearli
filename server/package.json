@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "migrate:memories": "tsx src/scripts/migrateLegacyMemories.ts"
+    "migrate:memories": "tsx src/scripts/migrateLegacyMemories.ts",
+    "migrate:room-ttl": "tsx src/scripts/migrateRoomTtl.ts"
   },
   "dependencies": {
     "argon2": "^0.41.1",

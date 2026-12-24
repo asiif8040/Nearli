@@ -5,14 +5,16 @@ import {
   endRoom,
   hydrateRoomFromDb,
   joinRoom,
-  persistRoomToDb,
   pullSignals,
   pushSignal,
   sanitizeRoom,
   touchMemberHeartbeat,
+  updateRoomGameField,
   updateRoomState,
   verifyToken,
   type ExperienceMode,
+  type GameStateField,
+  type RoomRecord,
   type SignalMessage,
 } from "../services/roomRecordStore.js";
 import {
@@ -103,8 +105,7 @@ router.post("/", async (req, res) => {
     const displayName = typeof body.displayName === "string" ? body.displayName : "";
     const city = typeof body.city === "string" ? body.city : undefined;
 
-    const { room, memberId } = createRoom(mode, displayName, city);
-    await persistRoomToDb(room);
+    const { room, memberId } = await createRoom(mode, displayName, city);
 
     res.status(201).json({
       room: sanitizeRoom(room),
@@ -135,12 +136,13 @@ router.get("/:code", async (req, res) => {
     return;
   }
 
+  let activeRoom = room;
   if (memberId) {
-    const updated = touchMemberHeartbeat(code, token, memberId, false);
-    if (updated) await persistRoomToDb(updated);
+    const updated = await touchMemberHeartbeat(code, token, memberId, false);
+    if (updated) activeRoom = updated;
   }
 
-  res.json({ room: sanitizeRoom(room) });
+  res.json({ room: sanitizeRoom(activeRoom) });
 });
 
 router.post("/:code/join", async (req, res) => {
@@ -151,8 +153,7 @@ router.post("/:code/join", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : undefined;
   const city = typeof body.city === "string" ? body.city : undefined;
 
-  await hydrateRoomFromDb(code);
-  const result = joinRoom(code, token, displayName, memberId, city);
+  const result = await joinRoom(code, token, displayName, memberId, city);
 
   if (result.status === "not_found") {
     res.status(404).json({ error: "This room has expired or does not exist." });
@@ -173,7 +174,6 @@ router.post("/:code/join", async (req, res) => {
     return;
   }
 
-  await persistRoomToDb(result.room);
   const sanitized = sanitizeRoom(result.room);
   getIO()?.to(`room:${result.room.code}`).emit("room:updated", { room: sanitized });
 
@@ -190,14 +190,12 @@ router.post("/:code/heartbeat", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const offline = Boolean(body.offline);
 
-  await hydrateRoomFromDb(code);
-  const room = touchMemberHeartbeat(code, token, memberId, offline);
+  const room = await touchMemberHeartbeat(code, token, memberId, offline);
   if (!room) {
     res.status(404).json({ ok: false });
     return;
   }
 
-  await persistRoomToDb(room);
   const sanitized = sanitizeRoom(room);
   getIO()?.to(`room:${room.code}`).emit("room:updated", { room: sanitized });
   res.json({ ok: true, room: sanitized });
@@ -218,7 +216,7 @@ router.post("/:code/state", async (req, res) => {
   const activeActivity =
     typeof body.activeActivity === "string" ? body.activeActivity : undefined;
 
-  const result = updateRoomState(code, token, memberId, { message, activeActivity });
+  const result = await updateRoomState(code, token, memberId, { message, activeActivity });
   if (result.status === "not_found") {
     res.status(404).json({ error: "Room not found or expired." });
     return;
@@ -232,7 +230,6 @@ router.post("/:code/state", async (req, res) => {
     return;
   }
 
-  await persistRoomToDb(result.room);
   const sanitized = sanitizeRoom(result.room);
   getIO()?.to(`room:${result.room.code}`).emit("room:updated", { room: sanitized });
   res.json({ room: sanitized });
@@ -244,8 +241,7 @@ router.post("/:code/end", async (req, res) => {
   const token = typeof body.token === "string" ? body.token : "";
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
 
-  await hydrateRoomFromDb(code);
-  const result = endRoom(code, token, memberId);
+  const result = await endRoom(code, token, memberId);
 
   if (result.status === "not_found") {
     res.status(404).json({ error: "Room not found or expired." });
@@ -260,7 +256,6 @@ router.post("/:code/end", async (req, res) => {
     return;
   }
 
-  await persistRoomToDb(result.room);
   getIO()?.to(`room:${result.room.code}`).emit("room:ended", {
     ended: true,
     message: ENDED_MESSAGE,
@@ -273,8 +268,7 @@ router.get("/:code/signal", async (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";
   const memberId = typeof req.query.memberId === "string" ? req.query.memberId : "";
 
-  await hydrateRoomFromDb(code);
-  const result = pullSignals(code, token, memberId);
+  const result = await pullSignals(code, token, memberId);
   if (result.status === "not_found") {
     res.status(404).json({ error: "Room not found." });
     return;
@@ -303,8 +297,7 @@ router.post("/:code/signal", async (req, res) => {
     return;
   }
 
-  await hydrateRoomFromDb(code);
-  const result = pushSignal(code, token, senderId, kind, body.payload ?? null);
+  const result = await pushSignal(code, token, senderId, kind, body.payload ?? null);
   if (result.status === "not_found") {
     res.status(404).json({ error: "Room not found." });
     return;
@@ -327,6 +320,44 @@ router.post("/:code/signal", async (req, res) => {
   res.json({ ok: true });
 });
 
+async function runGameMutation<K extends GameStateField>(
+  code: string,
+  token: string,
+  memberId: string,
+  field: K,
+  mutate: (
+    room: RoomRecord,
+    slot: 0 | 1
+  ) => { nextState?: RoomRecord[K]; error?: string; status?: number }
+): Promise<
+  | { ok: true; room: RoomRecord }
+  | { ok: false; status: number; error: string }
+> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const room = await hydrateRoomFromDb(code);
+    if (!room || room.ended) {
+      return { ok: false, status: 404, error: "Room not found." };
+    }
+    if (!verifyToken(room.inviteToken, token)) {
+      return { ok: false, status: 403, error: "Forbidden." };
+    }
+    const slotIdx = room.members.findIndex((m) => m.id === memberId);
+    if (slotIdx !== 0 && slotIdx !== 1) {
+      return { ok: false, status: 403, error: "Not a member of this room." };
+    }
+
+    const res = mutate(room, slotIdx as 0 | 1);
+    if (res.error) {
+      return { ok: false, status: res.status || 400, error: res.error };
+    }
+    const saved = await updateRoomGameField(code, field, room.version, res.nextState);
+    if (saved) {
+      return { ok: true, room: saved };
+    }
+  }
+  return { ok: false, status: 409, error: "Concurrent room update conflict. Please retry." };
+}
+
 // ---------------- TWO CASTLES ----------------
 router.get("/:code/two-castles", async (req, res) => {
   const code = String(req.params.code).toUpperCase();
@@ -342,19 +373,20 @@ router.get("/:code/two-castles", async (req, res) => {
     return;
   }
 
-  if (!room.twoCastlesState || !isValidCastlesState(room.twoCastlesState)) {
-    room.twoCastlesState = createInitialCastlesState(
+  let castlesState = room.twoCastlesState;
+  if (!castlesState || !isValidCastlesState(castlesState)) {
+    castlesState = createInitialCastlesState(
       room.members[0]?.name || "Player 1",
       room.members[1]?.name || "Player 2"
     );
+    await updateRoomGameField(code, "twoCastlesState", room.version, castlesState);
   } else {
-    room.twoCastlesState.players[0].name = room.members[0]?.name || "Player 1";
-    room.twoCastlesState.players[1].name = room.members[1]?.name || "Player 2";
+    castlesState.players[0].name = room.members[0]?.name || "Player 1";
+    castlesState.players[1].name = room.members[1]?.name || "Player 2";
   }
 
-  await persistRoomToDb(room);
   res.json({
-    castlesState: room.twoCastlesState,
+    castlesState,
     memberCount: room.members.length,
   });
 });
@@ -366,85 +398,69 @@ router.post("/:code/two-castles", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
-  const room = await hydrateRoomFromDb(code);
-  if (!room) {
-    res.status(404).json({ error: "Room not found." });
-    return;
-  }
-  if (!verifyToken(room.inviteToken, token)) {
-    res.status(403).json({ error: "Forbidden." });
-    return;
-  }
+  const result = await runGameMutation(code, token, memberId, "twoCastlesState", (room, slot) => {
+    let state =
+      room.twoCastlesState && isValidCastlesState(room.twoCastlesState)
+        ? room.twoCastlesState
+        : createInitialCastlesState(
+            room.members[0]?.name || "Player 1",
+            room.members[1]?.name || "Player 2"
+          );
+    state = {
+      ...state,
+      players: [
+        { ...state.players[0], name: room.members[0]?.name || "Player 1" },
+        { ...state.players[1], name: room.members[1]?.name || "Player 2" },
+      ],
+    };
 
-  const slotIdx = room.members.findIndex((m) => m.id === memberId);
-  if (slotIdx !== 0 && slotIdx !== 1) {
-    res.status(403).json({ error: "Not a member of this room." });
-    return;
-  }
-  const slot = slotIdx as 0 | 1;
+    if (action === "attack") {
+      const r = performAttackAction(state, slot, body.choice as AttackChoiceId);
+      return r.error ? { error: r.error } : { nextState: r.state };
+    }
+    if (action === "defence") {
+      const r = performDefenceAction(state, slot, body.choice as DefenceChoiceId);
+      return r.error ? { error: r.error } : { nextState: r.state };
+    }
+    if (action === "repair") {
+      const r = performRepairAction(state, slot, body.choice as RepairChoiceId);
+      return r.error ? { error: r.error } : { nextState: r.state };
+    }
+    if (action === "upgrade") {
+      const r = performUpgradeCastle(state, slot);
+      return r.error ? { error: r.error } : { nextState: r.state };
+    }
+    if (action === "end-turn") {
+      const r = performEndTurn(state, slot);
+      return r.error ? { error: r.error } : { nextState: r.state };
+    }
+    if (action === "love-message") {
+      if (state.winner === slot && typeof body.message === "string") {
+        state.victoryMessage = body.message.trim().slice(0, 140);
+      }
+      return { nextState: state };
+    }
+    if (action === "reset") {
+      return {
+        nextState: createInitialCastlesState(
+          room.members[0]?.name || "Player 1",
+          room.members[1]?.name || "Player 2"
+        ),
+      };
+    }
+    return { error: "Invalid action." };
+  });
 
-  if (!room.twoCastlesState || !isValidCastlesState(room.twoCastlesState)) {
-    room.twoCastlesState = createInitialCastlesState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  }
-
-  room.twoCastlesState.players[0].name = room.members[0]?.name || "Player 1";
-  room.twoCastlesState.players[1].name = room.members[1]?.name || "Player 2";
-
-  if (action === "attack") {
-    const r = performAttackAction(room.twoCastlesState, slot, body.choice as AttackChoiceId);
-    if (r.error) {
-      res.status(400).json({ error: r.error });
-      return;
-    }
-    room.twoCastlesState = r.state;
-  } else if (action === "defence") {
-    const r = performDefenceAction(room.twoCastlesState, slot, body.choice as DefenceChoiceId);
-    if (r.error) {
-      res.status(400).json({ error: r.error });
-      return;
-    }
-    room.twoCastlesState = r.state;
-  } else if (action === "repair") {
-    const r = performRepairAction(room.twoCastlesState, slot, body.choice as RepairChoiceId);
-    if (r.error) {
-      res.status(400).json({ error: r.error });
-      return;
-    }
-    room.twoCastlesState = r.state;
-  } else if (action === "upgrade") {
-    const r = performUpgradeCastle(room.twoCastlesState, slot);
-    if (r.error) {
-      res.status(400).json({ error: r.error });
-      return;
-    }
-    room.twoCastlesState = r.state;
-  } else if (action === "end-turn") {
-    const r = performEndTurn(room.twoCastlesState, slot);
-    if (r.error) {
-      res.status(400).json({ error: r.error });
-      return;
-    }
-    room.twoCastlesState = r.state;
-  } else if (action === "love-message") {
-    if (room.twoCastlesState.winner === slot && typeof body.message === "string") {
-      room.twoCastlesState.victoryMessage = body.message.trim().slice(0, 140);
-    }
-  } else if (action === "reset") {
-    room.twoCastlesState = createInitialCastlesState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  } else {
-    res.status(400).json({ error: "Invalid action." });
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
     return;
   }
 
-  await persistRoomToDb(room);
-  const payload = { castlesState: room.twoCastlesState, memberCount: room.members.length };
-  getIO()?.to(`room:${room.code}`).emit("game:two-castles", payload);
+  const payload = {
+    castlesState: result.room.twoCastlesState,
+    memberCount: result.room.members.length,
+  };
+  getIO()?.to(`room:${result.room.code}`).emit("game:two-castles", payload);
   res.json(payload);
 });
 
@@ -468,7 +484,7 @@ router.get("/:code/ludo", async (req, res) => {
       room.members[0]?.name || "Player 1",
       room.members[1]?.name || "Player 2"
     );
-    await persistRoomToDb(room);
+    await updateRoomGameField(code, "ludoState", room.version, room.ludoState);
   } else {
     room.ludoState.players[0].name = room.members[0]?.name || "Player 1";
     room.ludoState.players[1].name = room.members[1]?.name || "Player 2";
@@ -484,60 +500,58 @@ router.post("/:code/ludo", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
-  const room = await hydrateRoomFromDb(code);
-  if (!room) {
-    res.status(404).json({ error: "Room not found." });
-    return;
-  }
-  if (!verifyToken(room.inviteToken, token)) {
-    res.status(403).json({ error: "Forbidden." });
-    return;
-  }
+  const result = await runGameMutation(code, token, memberId, "ludoState", (room, slot) => {
+    let state =
+      room.ludoState ||
+      createInitialLudoState(
+        room.members[0]?.name || "Player 1",
+        room.members[1]?.name || "Player 2"
+      );
+    state = {
+      ...state,
+      players: [
+        { ...state.players[0], name: room.members[0]?.name || "Player 1" },
+        { ...state.players[1], name: room.members[1]?.name || "Player 2" },
+      ],
+    };
 
-  const slotIdx = room.members.findIndex((m) => m.id === memberId);
-  if (slotIdx !== 0 && slotIdx !== 1) {
-    res.status(403).json({ error: "Not a member of this room." });
-    return;
-  }
-  const slot = slotIdx as 0 | 1;
-
-  if (!room.ludoState) {
-    room.ludoState = createInitialLudoState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  }
-  room.ludoState.players[0].name = room.members[0]?.name || "Player 1";
-  room.ludoState.players[1].name = room.members[1]?.name || "Player 2";
-
-  if (action === "select-color") {
-    const color = body.color as LudoColor;
-    if (color === "red" || color === "green" || color === "yellow" || color === "blue") {
-      room.ludoState = applySelectColor(room.ludoState, slot, color);
+    if (action === "select-color") {
+      const color = body.color as LudoColor;
+      if (color === "red" || color === "green" || color === "yellow" || color === "blue") {
+        state = applySelectColor(state, slot, color);
+      }
+      return { nextState: state };
     }
-  } else if (action === "confirm") {
-    room.ludoState = applyConfirmPlayer(room.ludoState, slot);
-  } else if (action === "roll") {
-    const serverRoll = crypto.randomInt(1, 7);
-    room.ludoState = applyRollDice(room.ludoState, slot, serverRoll);
-  } else if (action === "move") {
-    const tokenIndex = Number(body.tokenIndex);
-    if (Number.isInteger(tokenIndex) && tokenIndex >= 0 && tokenIndex <= 3) {
-      room.ludoState = applyMoveToken(room.ludoState, slot, tokenIndex);
+    if (action === "confirm") return { nextState: applyConfirmPlayer(state, slot) };
+    if (action === "roll") {
+      const serverRoll = crypto.randomInt(1, 7);
+      return { nextState: applyRollDice(state, slot, serverRoll) };
     }
-  } else if (action === "restart") {
-    room.ludoState = createInitialLudoState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  } else {
-    res.status(400).json({ error: "Invalid action." });
+    if (action === "move") {
+      const tokenIndex = Number(body.tokenIndex);
+      if (Number.isInteger(tokenIndex) && tokenIndex >= 0 && tokenIndex <= 3) {
+        state = applyMoveToken(state, slot, tokenIndex);
+      }
+      return { nextState: state };
+    }
+    if (action === "restart") {
+      return {
+        nextState: createInitialLudoState(
+          room.members[0]?.name || "Player 1",
+          room.members[1]?.name || "Player 2"
+        ),
+      };
+    }
+    return { error: "Invalid action." };
+  });
+
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
     return;
   }
 
-  await persistRoomToDb(room);
-  const payload = { ludoState: room.ludoState, memberCount: room.members.length };
-  getIO()?.to(`room:${room.code}`).emit("game:ludo", payload);
+  const payload = { ludoState: result.room.ludoState, memberCount: result.room.members.length };
+  getIO()?.to(`room:${result.room.code}`).emit("game:ludo", payload);
   res.json(payload);
 });
 
@@ -561,7 +575,7 @@ router.get("/:code/tictactoe", async (req, res) => {
       room.members[0]?.name || "Player 1",
       room.members[1]?.name || "Player 2"
     );
-    await persistRoomToDb(room);
+    await updateRoomGameField(code, "ticTacToeState", room.version, room.ticTacToeState);
   } else {
     room.ticTacToeState.players[0].name = room.members[0]?.name || "Player 1";
     room.ticTacToeState.players[1].name = room.members[1]?.name || "Player 2";
@@ -577,52 +591,43 @@ router.post("/:code/tictactoe", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
-  const room = await hydrateRoomFromDb(code);
-  if (!room) {
-    res.status(404).json({ error: "Room not found." });
-    return;
-  }
-  if (!verifyToken(room.inviteToken, token)) {
-    res.status(403).json({ error: "Forbidden." });
-    return;
-  }
+  const result = await runGameMutation(code, token, memberId, "ticTacToeState", (room, slot) => {
+    let state =
+      room.ticTacToeState ||
+      createInitialTTTState(
+        room.members[0]?.name || "Player 1",
+        room.members[1]?.name || "Player 2"
+      );
+    state = {
+      ...state,
+      players: [
+        { ...state.players[0], name: room.members[0]?.name || "Player 1" },
+        { ...state.players[1], name: room.members[1]?.name || "Player 2" },
+      ],
+    };
 
-  const slotIdx = room.members.findIndex((m) => m.id === memberId);
-  if (slotIdx !== 0 && slotIdx !== 1) {
-    res.status(403).json({ error: "Not a member of this room." });
-    return;
-  }
-  const slot = slotIdx as 0 | 1;
-
-  if (!room.ticTacToeState) {
-    room.ticTacToeState = createInitialTTTState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  }
-  room.ticTacToeState.players[0].name = room.members[0]?.name || "Player 1";
-  room.ticTacToeState.players[1].name = room.members[1]?.name || "Player 2";
-
-  if (action === "move") {
-    const index = Number(body.index);
-    room.ticTacToeState = applyTTTMove(room.ticTacToeState, slot, index);
-  } else if (action === "next-round") {
-    room.ticTacToeState = applyTTTNextRound(room.ticTacToeState);
-  } else if (action === "reset") {
-    room.ticTacToeState = applyTTTResetMatch(room.ticTacToeState);
-  } else if (action === "mode") {
-    const mode = body.mode as TTTMode;
-    if (mode === "classic" || mode === "bo3" || mode === "bo5") {
-      room.ticTacToeState = applyTTTChangeMode(room.ticTacToeState, mode);
+    if (action === "move") {
+      return { nextState: applyTTTMove(state, slot, Number(body.index)) };
     }
-  } else {
-    res.status(400).json({ error: "Invalid action." });
+    if (action === "next-round") return { nextState: applyTTTNextRound(state) };
+    if (action === "reset") return { nextState: applyTTTResetMatch(state) };
+    if (action === "mode") {
+      const mode = body.mode as TTTMode;
+      if (mode === "classic" || mode === "bo3" || mode === "bo5") {
+        state = applyTTTChangeMode(state, mode);
+      }
+      return { nextState: state };
+    }
+    return { error: "Invalid action." };
+  });
+
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
     return;
   }
 
-  await persistRoomToDb(room);
-  const payload = { tttState: room.ticTacToeState, memberCount: room.members.length };
-  getIO()?.to(`room:${room.code}`).emit("game:tictactoe", payload);
+  const payload = { tttState: result.room.ticTacToeState, memberCount: result.room.members.length };
+  getIO()?.to(`room:${result.room.code}`).emit("game:tictactoe", payload);
   res.json(payload);
 });
 
@@ -647,7 +652,7 @@ router.get("/:code/dots", async (req, res) => {
       room.members[1]?.name || "Player 2",
       6
     );
-    await persistRoomToDb(room);
+    await updateRoomGameField(code, "dotsState", room.version, room.dotsState);
   } else {
     room.dotsState.players[0].name = room.members[0]?.name || "Player 1";
     room.dotsState.players[1].name = room.members[1]?.name || "Player 2";
@@ -663,65 +668,56 @@ router.post("/:code/dots", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
-  const room = await hydrateRoomFromDb(code);
-  if (!room) {
-    res.status(404).json({ error: "Room not found." });
-    return;
-  }
-  if (!verifyToken(room.inviteToken, token)) {
-    res.status(403).json({ error: "Forbidden." });
-    return;
-  }
+  const result = await runGameMutation(code, token, memberId, "dotsState", (room, slot) => {
+    let state =
+      room.dotsState ||
+      createInitialDotsState(
+        room.members[0]?.name || "Player 1",
+        room.members[1]?.name || "Player 2",
+        6
+      );
+    state = {
+      ...state,
+      players: [
+        { ...state.players[0], name: room.members[0]?.name || "Player 1" },
+        { ...state.players[1], name: room.members[1]?.name || "Player 2" },
+      ],
+    };
 
-  const slotIdx = room.members.findIndex((m) => m.id === memberId);
-  if (slotIdx !== 0 && slotIdx !== 1) {
-    res.status(403).json({ error: "Not a member of this room." });
-    return;
-  }
-  const slot = slotIdx as 0 | 1;
-
-  if (!room.dotsState) {
-    room.dotsState = createInitialDotsState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2",
-      6
-    );
-  }
-  room.dotsState.players[0].name = room.members[0]?.name || "Player 1";
-  room.dotsState.players[1].name = room.members[1]?.name || "Player 2";
-
-  if (action === "size") {
-    const size = Number(body.dots) as DotsSize;
-    if (size === 4 || size === 5 || size === 6) {
-      room.dotsState = applyDotsSize(room.dotsState, size);
+    if (action === "size") {
+      const size = Number(body.dots) as DotsSize;
+      if (size === 4 || size === 5 || size === 6) state = applyDotsSize(state, size);
+      return { nextState: state };
     }
-  } else if (action === "color") {
-    if (typeof body.colorId === "string") {
-      room.dotsState = applyDotsColor(room.dotsState, slot, body.colorId);
+    if (action === "color") {
+      if (typeof body.colorId === "string") state = applyDotsColor(state, slot, body.colorId);
+      return { nextState: state };
     }
-  } else if (action === "start") {
-    room.dotsState = applyDotsStart(room.dotsState);
-  } else if (action === "claim") {
-    const type = body.edgeType === "v" ? "v" : "h";
-    const r = Number(body.r);
-    const c = Number(body.c);
-    room.dotsState = applyDotsClaimEdge(room.dotsState, slot, type, r, c);
-  } else if (action === "rematch") {
-    room.dotsState = applyDotsRematch(room.dotsState);
-  } else if (action === "setup") {
-    room.dotsState = createInitialDotsState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2",
-      room.dotsState.dots
-    );
-  } else {
-    res.status(400).json({ error: "Invalid action." });
+    if (action === "start") return { nextState: applyDotsStart(state) };
+    if (action === "claim") {
+      const type = body.edgeType === "v" ? "v" : "h";
+      return { nextState: applyDotsClaimEdge(state, slot, type, Number(body.r), Number(body.c)) };
+    }
+    if (action === "rematch") return { nextState: applyDotsRematch(state) };
+    if (action === "setup") {
+      return {
+        nextState: createInitialDotsState(
+          room.members[0]?.name || "Player 1",
+          room.members[1]?.name || "Player 2",
+          state.dots
+        ),
+      };
+    }
+    return { error: "Invalid action." };
+  });
+
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
     return;
   }
 
-  await persistRoomToDb(room);
-  const payload = { dotsState: room.dotsState, memberCount: room.members.length };
-  getIO()?.to(`room:${room.code}`).emit("game:dots", payload);
+  const payload = { dotsState: result.room.dotsState, memberCount: result.room.members.length };
+  getIO()?.to(`room:${result.room.code}`).emit("game:dots", payload);
   res.json(payload);
 });
 
@@ -745,7 +741,7 @@ router.get("/:code/memory", async (req, res) => {
       room.members[0]?.name || "Player 1",
       room.members[1]?.name || "Player 2"
     );
-    await persistRoomToDb(room);
+    await updateRoomGameField(code, "memoryState", room.version, room.memoryState);
   } else {
     room.memoryState.players[0].name = room.members[0]?.name || "Player 1";
     room.memoryState.players[1].name = room.members[1]?.name || "Player 2";
@@ -761,75 +757,65 @@ router.post("/:code/memory", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
-  const room = await hydrateRoomFromDb(code);
-  if (!room) {
-    res.status(404).json({ error: "Room not found." });
-    return;
-  }
-  if (!verifyToken(room.inviteToken, token)) {
-    res.status(403).json({ error: "Forbidden." });
-    return;
-  }
+  const result = await runGameMutation(code, token, memberId, "memoryState", (room, slot) => {
+    let state =
+      room.memoryState ||
+      createInitialMemoryState(
+        room.members[0]?.name || "Player 1",
+        room.members[1]?.name || "Player 2"
+      );
+    state = {
+      ...state,
+      players: [
+        { ...state.players[0], name: room.members[0]?.name || "Player 1" },
+        { ...state.players[1], name: room.members[1]?.name || "Player 2" },
+      ],
+    };
 
-  const slotIdx = room.members.findIndex((m) => m.id === memberId);
-  if (slotIdx !== 0 && slotIdx !== 1) {
-    res.status(403).json({ error: "Not a member of this room." });
-    return;
-  }
-  const slot = slotIdx as 0 | 1;
+    if (action === "config") {
+      const next = { ...state };
+      if (body.difficulty && body.difficulty in DIFFICULTY_CONFIGS) {
+        const diff = body.difficulty as MemoryDifficulty;
+        next.difficulty = diff;
+        next.specialCards = DIFFICULTY_CONFIGS[diff].defaultSpecial;
+        next.timeLeftSec = DIFFICULTY_CONFIGS[diff].timeLimitSec;
+      }
+      if (body.mode === "turns" || body.mode === "race" || body.mode === "head2head") {
+        next.mode = body.mode as MemoryMode;
+      }
+      if (typeof body.theme === "string") next.theme = body.theme as MemoryThemeId;
+      if (typeof body.challengeId === "string") next.challengeId = body.challengeId;
+      if (typeof body.specialCards === "boolean") next.specialCards = body.specialCards;
+      return { nextState: next };
+    }
+    if (action === "start") return { nextState: applyMemoryStart(state) };
+    if (action === "flip") {
+      const cardId = Number(body.cardId);
+      if (Number.isInteger(cardId)) state = applyMemoryFlip(state, slot, cardId);
+      return { nextState: state };
+    }
+    if (action === "resolve") return { nextState: applyMemoryResolveMismatch(state) };
+    if (action === "powerup") {
+      return { nextState: applyMemoryPowerUp(state, slot, body.powerUp as PowerUpId) };
+    }
+    if (action === "setup") {
+      return {
+        nextState: createInitialMemoryState(
+          room.members[0]?.name || "Player 1",
+          room.members[1]?.name || "Player 2"
+        ),
+      };
+    }
+    return { error: "Invalid action." };
+  });
 
-  if (!room.memoryState) {
-    room.memoryState = createInitialMemoryState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  }
-  room.memoryState.players[0].name = room.members[0]?.name || "Player 1";
-  room.memoryState.players[1].name = room.members[1]?.name || "Player 2";
-
-  if (action === "config") {
-    if (body.difficulty && body.difficulty in DIFFICULTY_CONFIGS) {
-      const diff = body.difficulty as MemoryDifficulty;
-      room.memoryState.difficulty = diff;
-      room.memoryState.specialCards = DIFFICULTY_CONFIGS[diff].defaultSpecial;
-      room.memoryState.timeLeftSec = DIFFICULTY_CONFIGS[diff].timeLimitSec;
-    }
-    if (body.mode === "turns" || body.mode === "race" || body.mode === "head2head") {
-      room.memoryState.mode = body.mode as MemoryMode;
-    }
-    if (typeof body.theme === "string") {
-      room.memoryState.theme = body.theme as MemoryThemeId;
-    }
-    if (typeof body.challengeId === "string") {
-      room.memoryState.challengeId = body.challengeId;
-    }
-    if (typeof body.specialCards === "boolean") {
-      room.memoryState.specialCards = body.specialCards;
-    }
-  } else if (action === "start") {
-    room.memoryState = applyMemoryStart(room.memoryState);
-  } else if (action === "flip") {
-    const cardId = Number(body.cardId);
-    if (Number.isInteger(cardId)) {
-      room.memoryState = applyMemoryFlip(room.memoryState, slot, cardId);
-    }
-  } else if (action === "resolve") {
-    room.memoryState = applyMemoryResolveMismatch(room.memoryState);
-  } else if (action === "powerup") {
-    room.memoryState = applyMemoryPowerUp(room.memoryState, slot, body.powerUp as PowerUpId);
-  } else if (action === "setup") {
-    room.memoryState = createInitialMemoryState(
-      room.members[0]?.name || "Player 1",
-      room.members[1]?.name || "Player 2"
-    );
-  } else {
-    res.status(400).json({ error: "Invalid action." });
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
     return;
   }
 
-  await persistRoomToDb(room);
-  const payload = { memoryState: room.memoryState, memberCount: room.members.length };
-  getIO()?.to(`room:${room.code}`).emit("game:memory", payload);
+  const payload = { memoryState: result.room.memoryState, memberCount: result.room.members.length };
+  getIO()?.to(`room:${result.room.code}`).emit("game:memory", payload);
   res.json(payload);
 });
 

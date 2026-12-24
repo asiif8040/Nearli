@@ -39,11 +39,12 @@ export interface RoomRecord {
   code: string;
   inviteToken: string;
   mode: ExperienceMode;
+  version?: number;
   createdAt: number;
   expiresAt: number;
+  ttlExpireAt?: Date;
   members: RoomMember[];
   messages: RoomMessage[];
-  signals: SignalMessage[];
   ludoState?: LudoGameState;
   ticTacToeState?: TicTacToeState;
   dotsState?: DotsState;
@@ -54,25 +55,39 @@ export interface RoomRecord {
   endedAt?: number;
 }
 
-const ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+export type GameStateField =
+  | "ludoState"
+  | "ticTacToeState"
+  | "dotsState"
+  | "memoryState"
+  | "twoCastlesState";
+
+export const ACTIVE_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
+export const ENDED_ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;
 const MAX_MEMBERS = 2;
 
-const rooms = new Map<string, RoomRecord>();
+/**
+ * Ephemeral in-memory WebRTC HTTP-fallback signal queue only.
+ * Never holds durable room/game state and is never persisted to MongoDB.
+ */
+const ephemeralSignals = new Map<string, SignalMessage[]>();
 
 function getRoomsCollection() {
   if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
-    return null;
+    throw new Error("MongoDB connection is not ready.");
   }
   return mongoose.connection.db.collection<RoomRecord>("rooms");
 }
 
-function cleanupExpiredRooms() {
-  const now = Date.now();
-  for (const [code, room] of rooms.entries()) {
-    if (room.expiresAt <= now) {
-      rooms.delete(code);
-    }
+export function isRoomExpired(room: Pick<RoomRecord, "expiresAt" | "ttlExpireAt">, now = Date.now()): boolean {
+  if (room.ttlExpireAt instanceof Date) {
+    return room.ttlExpireAt.getTime() <= now;
   }
+  if (typeof room.ttlExpireAt === "string" || typeof room.ttlExpireAt === "number") {
+    const t = new Date(room.ttlExpireAt).getTime();
+    if (!Number.isNaN(t)) return t <= now;
+  }
+  return room.expiresAt <= now;
 }
 
 function generateRoomCode(): string {
@@ -93,211 +108,312 @@ export function verifyToken(expected: string, provided: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
-export function createRoom(
+function stripMongoId(doc: RoomRecord & { _id?: unknown }): RoomRecord {
+  const { _id, ...clean } = doc;
+  void _id;
+  return clean;
+}
+
+export async function createRoom(
   mode: ExperienceMode,
   creatorName: string,
   creatorCity?: string
-): { room: RoomRecord; memberId: string } {
-  cleanupExpiredRooms();
-  let code = generateRoomCode();
-  while (rooms.has(code)) {
-    code = generateRoomCode();
-  }
+): Promise<{ room: RoomRecord; memberId: string }> {
+  const col = getRoomsCollection();
   const now = Date.now();
   const memberId = crypto.randomBytes(12).toString("hex");
   const inviteToken = crypto.randomBytes(18).toString("base64url");
   const cleanName = creatorName.trim().slice(0, 28) || "Host";
   const cleanCity = creatorCity?.trim().slice(0, 32) || undefined;
 
-  const room: RoomRecord = {
-    code,
-    inviteToken,
-    mode,
-    createdAt: now,
-    expiresAt: now + ROOM_TTL_MS,
-    members: [
-      {
-        id: memberId,
-        name: cleanName,
-        city: cleanCity,
-        joinedAt: now,
-        lastSeenAt: now,
-      },
-    ],
-    messages: [
-      {
-        id: crypto.randomBytes(6).toString("hex"),
-        senderId: "system",
-        senderName: "NEARLI",
-        text: `Private ${mode === "couple" ? "Couple" : "Friends"} Mode room created. Share your invite link to bring your person in.`,
-        createdAt: now,
-      },
-    ],
-    signals: [],
-    activeActivity: "lobby",
-  };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateRoomCode();
+    const expiresAt = now + ACTIVE_ROOM_TTL_MS;
+    const room: RoomRecord = {
+      code,
+      inviteToken,
+      mode,
+      version: 1,
+      createdAt: now,
+      expiresAt,
+      ttlExpireAt: new Date(expiresAt),
+      members: [
+        {
+          id: memberId,
+          name: cleanName,
+          city: cleanCity,
+          joinedAt: now,
+          lastSeenAt: now,
+        },
+      ],
+      messages: [
+        {
+          id: crypto.randomBytes(6).toString("hex"),
+          senderId: "system",
+          senderName: "NEARLI",
+          text: `Private ${mode === "couple" ? "Couple" : "Friends"} Mode room created. Share your invite link to bring your person in.`,
+          createdAt: now,
+        },
+      ],
+      activeActivity: "lobby",
+    };
 
-  rooms.set(code, room);
-  return { room, memberId };
-}
-
-export function getRoom(code: string): RoomRecord | null {
-  cleanupExpiredRooms();
-  const upper = code.toUpperCase();
-  const room = rooms.get(upper);
-  if (!room) return null;
-  if (room.expiresAt <= Date.now()) {
-    rooms.delete(upper);
-    return null;
+    try {
+      const existing = await col.findOne({ code }, { projection: { _id: 1 } });
+      if (existing) continue;
+      await col.insertOne(room);
+      return { room, memberId };
+    } catch (err) {
+      if ((err as { code?: number })?.code === 11000) continue;
+      throw err;
+    }
   }
-  return room;
+
+  throw new Error("Unable to allocate unique room code.");
 }
 
 export async function hydrateRoomFromDb(code: string): Promise<RoomRecord | null> {
+  const col = getRoomsCollection();
   const upper = code.toUpperCase();
-  const cached = getRoom(upper);
-  if (cached) return cached;
-
-  try {
-    const col = getRoomsCollection();
-    if (!col) return null;
-    const doc = await col.findOne({ code: upper });
-    if (!doc) return null;
-    if (doc.expiresAt <= Date.now()) {
-      await col.deleteOne({ code: upper }).catch(() => {});
-      return null;
-    }
-    const { _id, ...clean } = doc as RoomRecord & { _id?: unknown };
-    void _id;
-    rooms.set(upper, clean);
-    return clean;
-  } catch {
+  const doc = await col.findOne({ code: upper });
+  if (!doc) return null;
+  if (isRoomExpired(doc)) {
     return null;
   }
+  return stripMongoId(doc as RoomRecord & { _id?: unknown });
 }
 
-export async function persistRoomToDb(room: RoomRecord): Promise<void> {
-  try {
-    const col = getRoomsCollection();
-    if (!col) return;
-    await col.updateOne({ code: room.code }, { $set: room }, { upsert: true });
-  } catch {
-    // Non-fatal fallback
+/**
+ * Targeted field-level game-state persistence with optimistic concurrency control.
+ */
+export async function updateRoomGameField<K extends GameStateField>(
+  code: string,
+  field: K,
+  expectedVersion: number | undefined,
+  nextState: RoomRecord[K]
+): Promise<RoomRecord | null> {
+  const col = getRoomsCollection();
+  const upper = code.toUpperCase();
+  const now = Date.now();
+  const nextExp = now + ACTIVE_ROOM_TTL_MS;
+
+  const filter: Record<string, unknown> = {
+    code: upper,
+    ended: { $ne: true },
+  };
+  if (expectedVersion !== undefined) {
+    filter.$or = [{ version: expectedVersion }, { version: { $exists: false } }];
   }
+
+  const updated = await col.findOneAndUpdate(
+    filter,
+    {
+      $set: {
+        [field]: nextState,
+        expiresAt: nextExp,
+        ttlExpireAt: new Date(nextExp),
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: "after" }
+  );
+
+  return updated ? stripMongoId(updated as RoomRecord & { _id?: unknown }) : null;
 }
 
-export function joinRoom(
+export async function joinRoom(
   code: string,
   token: string,
   displayName: string,
   existingMemberId?: string,
   city?: string
-):
+): Promise<
   | { status: "ok"; room: RoomRecord; memberId: string }
-  | { status: "not_found" | "forbidden" | "full" } {
-  const room = getRoom(code);
-  if (!room) return { status: "not_found" };
-  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+  | { status: "not_found" | "forbidden" | "full" }
+> {
+  const col = getRoomsCollection();
+  const upper = code.toUpperCase();
+  const existingRoom = await hydrateRoomFromDb(upper);
+  if (!existingRoom || existingRoom.ended) return { status: "not_found" };
+  if (!verifyToken(existingRoom.inviteToken, token)) return { status: "forbidden" };
 
   const now = Date.now();
+  const nextExp = now + ACTIVE_ROOM_TTL_MS;
 
   if (existingMemberId) {
-    const existing = room.members.find((m) => m.id === existingMemberId);
-    if (existing) {
-      existing.lastSeenAt = now;
-      existing.explicitOffline = false;
+    const existingMember = existingRoom.members.find((m) => m.id === existingMemberId);
+    if (existingMember) {
+      const setFields: Record<string, unknown> = {
+        "members.$.lastSeenAt": now,
+        "members.$.explicitOffline": false,
+        expiresAt: nextExp,
+        ttlExpireAt: new Date(nextExp),
+      };
       if (displayName.trim()) {
-        existing.name = displayName.trim().slice(0, 28);
+        setFields["members.$.name"] = displayName.trim().slice(0, 28);
       }
       if (city?.trim()) {
-        existing.city = city.trim().slice(0, 32);
+        setFields["members.$.city"] = city.trim().slice(0, 32);
       }
-      return { status: "ok", room, memberId: existing.id };
-    }
-  }
 
-  if (room.members.length >= MAX_MEMBERS) {
-    return { status: "full" };
+      const updated = await col.findOneAndUpdate(
+        {
+          code: upper,
+          ended: { $ne: true },
+          "members.id": existingMemberId,
+        },
+        {
+          $set: setFields,
+          $inc: { version: 1 },
+        },
+        { returnDocument: "after" }
+      );
+      if (!updated) return { status: "not_found" };
+      return {
+        status: "ok",
+        room: stripMongoId(updated as RoomRecord & { _id?: unknown }),
+        memberId: existingMember.id,
+      };
+    }
   }
 
   const memberId = crypto.randomBytes(12).toString("hex");
   const cleanName = displayName.trim().slice(0, 28) || "Guest";
   const cleanCity = city?.trim().slice(0, 32) || undefined;
-  room.members.push({
+  const newMember: RoomMember = {
     id: memberId,
     name: cleanName,
     city: cleanCity,
     joinedAt: now,
     lastSeenAt: now,
-  });
-
-  room.messages.push({
+  };
+  const joinMsg: RoomMessage = {
     id: crypto.randomBytes(6).toString("hex"),
     senderId: "system",
     senderName: "NEARLI",
     text: `${cleanName} joined the room. You're both here!`,
     createdAt: now,
-  });
+  };
 
-  return { status: "ok", room, memberId };
+  // Atomic 2-person cap enforced at the MongoDB query level
+  const updated = await col.findOneAndUpdate(
+    {
+      code: upper,
+      ended: { $ne: true },
+      $expr: { $lt: [{ $size: "$members" }, MAX_MEMBERS] },
+    },
+    {
+      $push: {
+        members: newMember,
+        messages: { $each: [joinMsg], $slice: -80 },
+      },
+      $set: {
+        expiresAt: nextExp,
+        ttlExpireAt: new Date(nextExp),
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    const latest = await hydrateRoomFromDb(upper);
+    if (!latest || latest.ended) return { status: "not_found" };
+    if (latest.members.length >= MAX_MEMBERS) return { status: "full" };
+    return { status: "not_found" };
+  }
+
+  return {
+    status: "ok",
+    room: stripMongoId(updated as RoomRecord & { _id?: unknown }),
+    memberId,
+  };
 }
 
-export function updateRoomState(
+export async function updateRoomState(
   code: string,
   token: string,
   memberId: string,
   payload: { message?: string; activeActivity?: string }
-): { status: "ok"; room: RoomRecord } | { status: "not_found" | "forbidden" } {
-  const room = getRoom(code);
-  if (!room) return { status: "not_found" };
-  if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
+): Promise<{ status: "ok"; room: RoomRecord } | { status: "not_found" | "forbidden" }> {
+  const col = getRoomsCollection();
+  const upper = code.toUpperCase();
+  const existing = await hydrateRoomFromDb(upper);
+  if (!existing || existing.ended) return { status: "not_found" };
+  if (!verifyToken(existing.inviteToken, token)) return { status: "forbidden" };
 
-  const member = room.members.find((m) => m.id === memberId);
+  const member = existing.members.find((m) => m.id === memberId);
   if (!member) return { status: "forbidden" };
 
-  member.lastSeenAt = Date.now();
-  member.explicitOffline = false;
+  const now = Date.now();
+  const nextExp = now + ACTIVE_ROOM_TTL_MS;
+  const setFields: Record<string, unknown> = {
+    "members.$.lastSeenAt": now,
+    "members.$.explicitOffline": false,
+    expiresAt: nextExp,
+    ttlExpireAt: new Date(nextExp),
+  };
+  if (payload.activeActivity) {
+    setFields.activeActivity = payload.activeActivity.slice(0, 40);
+  }
+
+  const updateDoc: Record<string, unknown> = {
+    $set: setFields,
+    $inc: { version: 1 },
+  };
 
   if (payload.message) {
     const text = payload.message.trim().slice(0, 400);
     if (text) {
-      room.messages.push({
-        id: crypto.randomBytes(6).toString("hex"),
-        senderId: member.id,
-        senderName: member.name,
-        text,
-        createdAt: Date.now(),
-      });
-      if (room.messages.length > 80) {
-        room.messages = room.messages.slice(-80);
-      }
+      updateDoc.$push = {
+        messages: {
+          $each: [
+            {
+              id: crypto.randomBytes(6).toString("hex"),
+              senderId: member.id,
+              senderName: member.name,
+              text,
+              createdAt: now,
+            },
+          ],
+          $slice: -80,
+        },
+      };
     }
   }
 
-  if (payload.activeActivity) {
-    room.activeActivity = payload.activeActivity.slice(0, 40);
-  }
+  const updated = await col.findOneAndUpdate(
+    {
+      code: upper,
+      ended: { $ne: true },
+      "members.id": memberId,
+    },
+    updateDoc,
+    { returnDocument: "after" }
+  );
 
-  return { status: "ok", room };
+  if (!updated) return { status: "not_found" };
+  return { status: "ok", room: stripMongoId(updated as RoomRecord & { _id?: unknown }) };
 }
 
-export function pushSignal(
+export async function pushSignal(
   code: string,
   token: string,
   senderId: string,
   kind: SignalMessage["kind"],
   payload: unknown
-): { status: "ok" } | { status: "not_found" | "forbidden" } {
-  const room = getRoom(code);
-  if (!room) return { status: "not_found" };
+): Promise<{ status: "ok" } | { status: "not_found" | "forbidden" }> {
+  const upper = code.toUpperCase();
+  const room = await hydrateRoomFromDb(upper);
+  if (!room || room.ended) return { status: "not_found" };
   if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
   const sender = room.members.find((m) => m.id === senderId);
   if (!sender) return { status: "forbidden" };
-  sender.lastSeenAt = Date.now();
 
-  if (!room.signals) room.signals = [];
   const targetMember = room.members.find((m) => m.id !== senderId);
-  room.signals.push({
+  const cutoff = Date.now() - 60_000;
+  const list = (ephemeralSignals.get(upper) ?? []).filter((s) => s.createdAt > cutoff);
+  list.push({
     id: crypto.randomBytes(6).toString("hex"),
     senderId,
     targetId: targetMember ? targetMember.id : "other",
@@ -305,29 +421,27 @@ export function pushSignal(
     payload,
     createdAt: Date.now(),
   });
-
-  const cutoff = Date.now() - 60_000;
-  room.signals = room.signals.filter((s) => s.createdAt > cutoff).slice(-120);
+  ephemeralSignals.set(upper, list.slice(-120));
   return { status: "ok" };
 }
 
-export function pullSignals(
+export async function pullSignals(
   code: string,
   token: string,
   memberId: string
-): { status: "ok"; signals: SignalMessage[] } | { status: "not_found" | "forbidden" } {
-  const room = getRoom(code);
-  if (!room) return { status: "not_found" };
+): Promise<{ status: "ok"; signals: SignalMessage[] } | { status: "not_found" | "forbidden" }> {
+  const upper = code.toUpperCase();
+  const room = await hydrateRoomFromDb(upper);
+  if (!room || room.ended) return { status: "not_found" };
   if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
   const member = room.members.find((m) => m.id === memberId);
   if (!member) return { status: "forbidden" };
-  member.lastSeenAt = Date.now();
 
-  if (!room.signals) room.signals = [];
+  const list = ephemeralSignals.get(upper) ?? [];
   const incoming: SignalMessage[] = [];
   const remaining: SignalMessage[] = [];
 
-  for (const sig of room.signals) {
+  for (const sig of list) {
     if (sig.senderId !== memberId && (sig.targetId === memberId || sig.targetId === "other")) {
       incoming.push(sig);
     } else {
@@ -335,30 +449,59 @@ export function pullSignals(
     }
   }
 
-  room.signals = remaining;
+  if (remaining.length > 0) {
+    ephemeralSignals.set(upper, remaining);
+  } else {
+    ephemeralSignals.delete(upper);
+  }
   return { status: "ok", signals: incoming };
 }
 
-export function endRoom(
+export async function endRoom(
   code: string,
   token: string,
   memberId: string
-):
+): Promise<
   | { status: "ended"; room: RoomRecord }
-  | { status: "not_found" | "forbidden" } {
-  const room = getRoom(code);
+  | { status: "not_found" | "forbidden" }
+> {
+  const col = getRoomsCollection();
+  const upper = code.toUpperCase();
+  const room = await hydrateRoomFromDb(upper);
   if (!room) return { status: "not_found" };
   if (room.ended) return { status: "ended", room };
   if (!verifyToken(room.inviteToken, token)) return { status: "forbidden" };
   const owner = room.members[0];
   if (!owner || owner.id !== memberId) return { status: "forbidden" };
 
-  room.ended = true;
-  room.endedAt = Date.now();
-  room.signals = [];
-  room.activeActivity = "lobby";
-  room.inviteToken = crypto.randomBytes(24).toString("base64url");
-  return { status: "ended", room };
+  const now = Date.now();
+  const rotatedToken = crypto.randomBytes(24).toString("base64url");
+  const updated = await col.findOneAndUpdate(
+    {
+      code: upper,
+      ended: { $ne: true },
+      "members.0.id": memberId,
+    },
+    {
+      $set: {
+        ended: true,
+        endedAt: now,
+        activeActivity: "lobby",
+        inviteToken: rotatedToken,
+        ttlExpireAt: new Date(now + ENDED_ROOM_RETENTION_MS),
+      },
+      $inc: { version: 1 },
+    },
+    { returnDocument: "after" }
+  );
+
+  ephemeralSignals.delete(upper);
+  if (!updated) {
+    const latest = await hydrateRoomFromDb(upper);
+    if (latest?.ended) return { status: "ended", room: latest };
+    return { status: "not_found" };
+  }
+  return { status: "ended", room: stripMongoId(updated as RoomRecord & { _id?: unknown }) };
 }
 
 export function computePresence(member: RoomMember, now = Date.now()): PresenceStatus {
@@ -369,20 +512,39 @@ export function computePresence(member: RoomMember, now = Date.now()): PresenceS
   return "offline";
 }
 
-export function touchMemberHeartbeat(
+export async function touchMemberHeartbeat(
   code: string,
   token: string,
   memberId: string,
   offline = false
-): RoomRecord | null {
-  const room = getRoom(code);
+): Promise<RoomRecord | null> {
+  const col = getRoomsCollection();
+  const upper = code.toUpperCase();
+  const room = await hydrateRoomFromDb(upper);
   if (!room || room.ended) return null;
   if (!verifyToken(room.inviteToken, token)) return null;
-  const member = room.members.find((m) => m.id === memberId);
-  if (!member) return null;
-  member.lastSeenAt = Date.now();
-  member.explicitOffline = offline;
-  return room;
+  if (!room.members.some((m) => m.id === memberId)) return null;
+
+  const now = Date.now();
+  const nextExp = now + ACTIVE_ROOM_TTL_MS;
+  const updated = await col.findOneAndUpdate(
+    {
+      code: upper,
+      ended: { $ne: true },
+      "members.id": memberId,
+    },
+    {
+      $set: {
+        "members.$.lastSeenAt": now,
+        "members.$.explicitOffline": offline,
+        expiresAt: nextExp,
+        ttlExpireAt: new Date(nextExp),
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  return updated ? stripMongoId(updated as RoomRecord & { _id?: unknown }) : null;
 }
 
 export function sanitizeRoom(room: RoomRecord) {

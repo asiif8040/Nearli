@@ -6,7 +6,6 @@ import { SESSION_COOKIE_NAME } from "../middleware/auth.js";
 import { hashToken } from "../utils/crypto.js";
 import {
   hydrateRoomFromDb,
-  persistRoomToDb,
   sanitizeRoom,
   touchMemberHeartbeat,
   verifyToken,
@@ -112,9 +111,8 @@ export function initSocketServer(httpServer: HttpServer): Server {
         socket.data.inviteToken = token;
         if (memberId) {
           socket.data.memberId = memberId;
-          const updated = touchMemberHeartbeat(cleanCode, token, memberId, false);
+          const updated = await touchMemberHeartbeat(cleanCode, token, memberId, false);
           if (updated) {
-            await persistRoomToDb(updated);
             io.to(`room:${cleanCode}`).emit("room:updated", { room: sanitizeRoom(updated) });
           }
         }
@@ -151,9 +149,8 @@ export function initSocketServer(httpServer: HttpServer): Server {
 
     if (initialCode && initialMemberId && initialToken) {
       void (async () => {
-        const updated = touchMemberHeartbeat(initialCode, initialToken, initialMemberId, false);
+        const updated = await touchMemberHeartbeat(initialCode, initialToken, initialMemberId, false);
         if (updated) {
-          await persistRoomToDb(updated);
           io.to(`room:${initialCode}`).emit("room:updated", { room: sanitizeRoom(updated) });
         }
       })();
