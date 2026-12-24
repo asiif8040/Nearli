@@ -1,0 +1,71 @@
+# NEARLI Automated Testing Guide
+
+NEARLI uses an independent test setup for `server/` (Express + Mongoose + Socket.IO) and `client/` (Next.js 15 + React 19) so no automated test ever touches the production MongoDB Atlas database, Cloudinary account, or Cloudflare TURN credentials.
+
+---
+
+## Testing Stack
+
+### Backend (`server/`)
+- **Vitest** (`vitest`, `@vitest/coverage-v8`) — Unit & integration test runner with V8 coverage
+- **Supertest** (`supertest`) — Express HTTP API assertions
+- **MongoDB Memory Server** (`mongodb-memory-server`) — Isolated ephemeral in-memory MongoDB per test suite
+- **Socket.IO Client** (`socket.io-client`) — Realtime WebSocket authentication and event-relay tests
+
+### Frontend (`client/`)
+- **Vitest + React Testing Library + jsdom** — Frontend unit & API-client tests
+- **Playwright** (`@playwright/test`) — Real Chromium end-to-end tests against a local Next.js server (`:3005`) and isolated test backend (`:4005`)
+
+---
+
+## Installation
+
+```bash
+cd server && npm install
+cd ../client && npm install && npx playwright install chromium
+```
+
+---
+
+## Running Tests
+
+### Backend (`server/`)
+```bash
+cd server
+npm run typecheck       # TypeScript validation
+npm run test            # Run all engine, API, and Socket.IO tests
+npm run test:watch      # Watch mode during development
+npm run test:coverage   # Run tests with V8 coverage report
+```
+
+### Frontend Unit Tests (`client/`)
+```bash
+cd client
+npm run typecheck       # TypeScript validation
+npm run test            # Run Vitest unit tests
+npm run test:coverage   # Run unit tests with V8 coverage
+```
+
+### End-to-End Browser Tests (`client/`)
+Playwright automatically boots an isolated `MongoMemoryServer` Express backend on `127.0.0.1:4005` and Next.js on `127.0.0.1:3005`:
+```bash
+cd client
+npm run test:e2e        # Run headless Chromium E2E suite
+npm run test:e2e:ui     # Interactive Playwright UI mode
+```
+
+---
+
+## Database Isolation
+
+- `server/tests/helpers/testServer.ts` and `server/tests/e2e/startTestBackend.ts` set `NODE_ENV=test` and override `MONGODB_URI` with an in-memory `MongoMemoryServer` instance before importing `server/src/index.ts`.
+- Production `.env` credentials are never used or modified during automated test runs.
+
+---
+
+## Manual Verification Still Required
+
+Automated tests mock or isolate external third-party media/hardware services. Perform manual checks for:
+1. Live two-browser camera & microphone WebRTC media streaming (`getUserMedia` + audio/video tracks).
+2. Real Cloudinary image upload from `/art-studio` and `/memories`.
+3. Live Render cold-start wake-up behavior on `https://nearli-web.vercel.app/start`.

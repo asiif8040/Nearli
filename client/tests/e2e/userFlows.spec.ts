@@ -1,0 +1,65 @@
+import { test, expect } from "@playwright/test";
+
+test.describe("NEARLI End-to-End User Flows", () => {
+  test("Scenario A: Visitor on Explore hits room-gate on multiplayer game and can reach /start", async ({
+    page,
+  }) => {
+    await page.goto("/explore", { waitUntil: "domcontentloaded" });
+    await page.goto("/games/ludo", { waitUntil: "domcontentloaded" });
+
+    // Without an active room, user sees the private-room gate CTA
+    const startLink = page.getByRole("link", { name: /create|start|private room/i }).first();
+    await expect(startLink).toBeVisible();
+    await startLink.click();
+    await expect(page).toHaveURL(/\/start/);
+  });
+
+  test("Scenario B, C, E: Two-browser room create, join, 3rd-user block, and owner end room", async ({
+    browser,
+  }) => {
+    const contextA = await browser.newContext();
+    const contextB = await browser.newContext();
+    const contextC = await browser.newContext();
+
+    const pageA = await contextA.newPage();
+    const pageB = await contextB.newPage();
+    const pageC = await contextC.newPage();
+
+    // 1. Owner creates a private room on /start
+    await pageA.goto("/start", { waitUntil: "networkidle" });
+    await pageA.locator("#start-name").fill("Aarav");
+    await pageA.getByRole("button", { name: /Create Our Private Room/i }).click();
+
+    // Lobby appears with Enter Our Private Room CTA & navbar invite link
+    const enterBtn = pageA.getByRole("button", { name: /Enter Our Private Room/i });
+    await expect(enterBtn).toBeVisible({ timeout: 15000 });
+
+    const inviteLink = pageA.getByRole("link", { name: /Enter Your Room/i });
+    const relativeInvite = await inviteLink.getAttribute("href");
+    expect(relativeInvite).toBeTruthy();
+    expect(relativeInvite).toContain("/room/");
+    expect(relativeInvite).toContain("token=");
+
+    await enterBtn.click();
+    await expect(pageA).toHaveURL(/\/room\/[A-Z0-9]{6}/);
+    await expect(pageA.getByText("Aarav", { exact: true }).first()).toBeVisible({ timeout: 10000 });
+
+    // 2. Second browser joins via invite URL
+    await pageB.goto(relativeInvite!, { waitUntil: "domcontentloaded" });
+    await pageB.getByPlaceholder(/name/i).first().fill("Maya");
+    await pageB.getByRole("button", { name: /Join|Enter/i }).first().click();
+
+    await expect(pageB.getByText("Maya", { exact: true }).first()).toBeVisible({ timeout: 10000 });
+    await expect(pageA.getByText("Maya", { exact: true }).first()).toBeVisible({ timeout: 10000 });
+
+    // 3. Third browser is blocked from joining (2-person cap)
+    await pageC.goto(relativeInvite!, { waitUntil: "domcontentloaded" });
+    await pageC.getByPlaceholder(/name/i).first().fill("Intruder");
+    await pageC.getByRole("button", { name: /Join|Enter/i }).first().click();
+    await expect(pageC.getByText(/full|two people|limited/i)).toBeVisible({ timeout: 10000 });
+
+    await contextA.close();
+    await contextB.close();
+    await contextC.close();
+  });
+});

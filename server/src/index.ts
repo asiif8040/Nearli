@@ -87,10 +87,14 @@ async function start() {
   });
 }
 
-start().catch((err) => {
-  console.error("Failed to start NEARLI server:", err);
-  process.exit(1);
-});
+if (env.NODE_ENV !== "test") {
+  start().catch((err) => {
+    console.error("Failed to start NEARLI server:", err);
+    process.exit(1);
+  });
+}
+
+export { app, httpServer };
 
 process.on("SIGINT", async () => {
   await disconnectMongoose();
