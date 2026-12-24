@@ -36,6 +36,31 @@ export function getDayPeriodInZone(timezone: string, date: Date = new Date()): s
   }
 }
 
+const PRODUCTION_SITE_URL = "https://nearli-web.vercel.app";
+
 export function getSiteUrl(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL || "https://nearli.app";
+  const configured = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, "");
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+
+  if (!configured) {
+    return PRODUCTION_SITE_URL;
+  }
+
+  try {
+    const parsed = new URL(configured);
+    const host = parsed.hostname.toLowerCase();
+    // Never allow a backend Render/API host to be used as the frontend SEO/canonical URL
+    if (host.endsWith(".onrender.com") || (apiUrl && configured === apiUrl)) {
+      return PRODUCTION_SITE_URL;
+    }
+    if (
+      process.env.NODE_ENV === "production" &&
+      (host === "localhost" || host === "127.0.0.1")
+    ) {
+      return PRODUCTION_SITE_URL;
+    }
+    return configured;
+  } catch {
+    return PRODUCTION_SITE_URL;
+  }
 }
