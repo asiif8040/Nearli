@@ -27,6 +27,7 @@ describe("SEO & Domain Configuration", () => {
     for (const entry of s) {
       expect(entry.url.startsWith("https://nearli-web.vercel.app")).toBe(true);
       expect(entry.url).not.toContain("nearli-backend.onrender.com");
+      expect(entry.url).not.toContain("/border-beam");
     }
   });
 

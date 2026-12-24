@@ -41,4 +41,18 @@ test.describe("NEARLI Routes & Mobile Responsiveness", () => {
       expect(hasOverflow).toBe(false);
     });
   }
+
+  test("keeps /border-beam accessible in development and excludes it from /sitemap.xml", async ({
+    page,
+    request,
+  }) => {
+    const devRes = await page.goto("/border-beam", { waitUntil: "domcontentloaded" });
+    expect(devRes?.status()).toBe(200);
+    await expect(page.getByText(/Border Beam/i).first()).toBeVisible();
+
+    const sitemapRes = await request.get("/sitemap.xml");
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).not.toContain("/border-beam");
+  });
 });
