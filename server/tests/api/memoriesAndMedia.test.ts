@@ -44,10 +44,20 @@ describe("Authentication, Memories Ownership & Security Tests", () => {
       .send({ email: "maya@example.com", password: "AnotherPassword123!", name: "Maya2" });
     expect(dupRes.status).toBe(409);
 
+    // /session returns 200 for guests without logging a 401 browser error
+    const guestSessionRes = await request(ctx.app).get("/api/auth/session").set("Origin", ORIGIN);
+    expect(guestSessionRes.status).toBe(200);
+    expect(guestSessionRes.body).toEqual({ authenticated: false, user: null });
+
     // /me succeeds with session cookie
     const meRes = await agent.get("/api/auth/me").set("Origin", ORIGIN);
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.email).toBe("maya@example.com");
+
+    const authSessionRes = await agent.get("/api/auth/session").set("Origin", ORIGIN);
+    expect(authSessionRes.status).toBe(200);
+    expect(authSessionRes.body.authenticated).toBe(true);
+    expect(authSessionRes.body.user.email).toBe("maya@example.com");
 
     // Logout revokes session
     const logoutRes = await agent.post("/api/auth/logout").set("Origin", ORIGIN);
@@ -55,6 +65,10 @@ describe("Authentication, Memories Ownership & Security Tests", () => {
 
     const meAfterLogout = await agent.get("/api/auth/me").set("Origin", ORIGIN);
     expect(meAfterLogout.status).toBe(401);
+
+    const sessionAfterLogout = await agent.get("/api/auth/session").set("Origin", ORIGIN);
+    expect(sessionAfterLogout.status).toBe(200);
+    expect(sessionAfterLogout.body).toEqual({ authenticated: false, user: null });
 
     // Login with wrong password vs right password
     const badLogin = await agent

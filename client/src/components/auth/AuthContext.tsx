@@ -39,12 +39,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = useCallback(async (): Promise<AuthUser | null> => {
     try {
-      const res = await apiFetch("/api/auth/me", { method: "GET", cache: "no-store" });
+      const res = await apiFetch("/api/auth/session", { method: "GET", cache: "no-store" });
       if (!res.ok) {
         setUser(null);
         return null;
       }
-      const { data } = await parseApiJson<{ user?: AuthUser }>(res);
+      const { data } = await parseApiJson<{ authenticated?: boolean; user?: AuthUser | null }>(res);
       const nextUser = data?.user ?? null;
       setUser(nextUser);
       return nextUser;

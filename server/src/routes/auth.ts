@@ -11,6 +11,7 @@ import {
   authRateLimiter,
   getClearCookieOptions,
   getCookieOptions,
+  optionalAuth,
   requireAuth,
   SESSION_COOKIE_NAME,
   type AuthenticatedRequest,
@@ -142,18 +143,27 @@ router.post("/logout", requireAuth, async (req: AuthenticatedRequest, res) => {
   res.json({ ok: true });
 });
 
+function formatAuthUser(u: NonNullable<AuthenticatedRequest["user"]>) {
+  return {
+    id: u._id,
+    email: u.email,
+    name: u.name,
+    city: u.city,
+    avatarUrl: u.avatarUrl,
+    emailVerified: u.emailVerified,
+  };
+}
+
+router.get("/session", optionalAuth, (req: AuthenticatedRequest, res) => {
+  if (!req.user) {
+    res.json({ authenticated: false, user: null });
+    return;
+  }
+  res.json({ authenticated: true, user: formatAuthUser(req.user) });
+});
+
 router.get("/me", requireAuth, (req: AuthenticatedRequest, res) => {
-  const u = req.user!;
-  res.json({
-    user: {
-      id: u._id,
-      email: u.email,
-      name: u.name,
-      city: u.city,
-      avatarUrl: u.avatarUrl,
-      emailVerified: u.emailVerified,
-    },
-  });
+  res.json({ user: formatAuthUser(req.user!) });
 });
 
 router.post("/verify-email", authRateLimiter, async (req, res) => {

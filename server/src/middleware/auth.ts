@@ -76,6 +76,34 @@ export function getClearCookieOptions() {
   };
 }
 
+async function resolveSession(
+  req: AuthenticatedRequest
+): Promise<{ user: IUser; sessionId: string } | { error: string }> {
+  const rawToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
+  if (!rawToken) {
+    return { error: "Authentication required." };
+  }
+
+  const tokenHash = hashToken(rawToken);
+  const now = new Date();
+  const session = await Session.findOne({
+    tokenHash,
+    revokedAt: { $exists: false },
+    expiresAt: { $gt: now },
+  });
+
+  if (!session) {
+    return { error: "Session expired or invalid." };
+  }
+
+  const user = await User.findById(session.userId);
+  if (!user) {
+    return { error: "User account not found." };
+  }
+
+  return { user, sessionId: String(session._id) };
+}
+
 /**
  * Verifies HttpOnly session cookie against MongoDB Session + explicit expiration check.
  */
@@ -85,37 +113,38 @@ export async function requireAuth(
   next: NextFunction
 ): Promise<void> {
   try {
-    const rawToken = req.cookies?.[SESSION_COOKIE_NAME] as string | undefined;
-    if (!rawToken) {
-      res.status(401).json({ error: "Authentication required." });
+    const resolved = await resolveSession(req);
+    if ("error" in resolved) {
+      res.status(401).json({ error: resolved.error });
       return;
     }
 
-    const tokenHash = hashToken(rawToken);
-    const now = new Date();
-    const session = await Session.findOne({
-      tokenHash,
-      revokedAt: { $exists: false },
-      expiresAt: { $gt: now },
-    });
-
-    if (!session) {
-      res.status(401).json({ error: "Session expired or invalid." });
-      return;
-    }
-
-    const user = await User.findById(session.userId);
-    if (!user) {
-      res.status(401).json({ error: "User account not found." });
-      return;
-    }
-
-    req.user = user;
-    req.sessionId = String(session._id);
+    req.user = resolved.user;
+    req.sessionId = resolved.sessionId;
     next();
   } catch {
     res.status(500).json({ error: "Authentication check failed." });
   }
+}
+
+/**
+ * Attaches req.user when a valid session cookie is present without returning 401 for guests.
+ */
+export async function optionalAuth(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const resolved = await resolveSession(req);
+    if (!("error" in resolved)) {
+      req.user = resolved.user;
+      req.sessionId = resolved.sessionId;
+    }
+  } catch {
+    // Treat lookup errors as unauthenticated for optional session checks
+  }
+  next();
 }
 
 /**
