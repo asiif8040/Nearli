@@ -19,11 +19,6 @@ let io: IntersectionObserver | null = null;
 let initialized = false;
 let reducedMotion = false;
 
-function getReducedMotion(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 function ensureObservers() {
   if (initialized || typeof window === "undefined") return;
   initialized = true;

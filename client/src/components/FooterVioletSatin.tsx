@@ -377,7 +377,7 @@ export function FooterVioletSatin() {
 
     (window as unknown as Record<string, unknown>).SilkHero = { mount };
     return mount(root);
-  }, [FRAG_SRC]);
+  }, []);
 
   const placeLightFromPadEvent = (e: React.PointerEvent<HTMLDivElement>) => {
     const pad = padRef.current;

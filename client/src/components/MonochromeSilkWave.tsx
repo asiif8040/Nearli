@@ -257,7 +257,7 @@ function mountMonochromeWave(root: HTMLElement): () => void {
   let rafId: number | null = null;
   let visible = true;
   let running = true;
-  let startTime = performance.now();
+  const startTime = performance.now();
 
   let targetPointerX = 0;
   let targetPointerY = 0;
