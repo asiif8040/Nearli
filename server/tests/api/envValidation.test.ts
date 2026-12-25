@@ -1,11 +1,21 @@
 import crypto from "crypto";
-import { describe, expect, it } from "vitest";
-import { isInsecureSessionSecret, parseServerEnv } from "../../src/config/env.js";
+import { beforeAll, describe, expect, it } from "vitest";
+
+let isInsecureSessionSecret: typeof import("../../src/config/env.js").isInsecureSessionSecret;
+let parseServerEnv: typeof import("../../src/config/env.js").parseServerEnv;
 
 const BASE_PROD_ENV = {
   NODE_ENV: "production",
   MONGODB_URI: "mongodb://127.0.0.1:27017/nearli-test",
 };
+
+beforeAll(async () => {
+  process.env.NODE_ENV = process.env.NODE_ENV || "test";
+  process.env.MONGODB_URI = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/nearli-env-test";
+  const envMod = await import("../../src/config/env.js");
+  isInsecureSessionSecret = envMod.isInsecureSessionSecret;
+  parseServerEnv = envMod.parseServerEnv;
+});
 
 describe("SESSION_SECRET environment validation", () => {
   it("fails in production when SESSION_SECRET is missing, empty, or whitespace-only", () => {
