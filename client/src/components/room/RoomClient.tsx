@@ -4,14 +4,9 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Copy,
-  Check,
-  Share2,
   Lock,
-  Send,
   Heart,
   Users,
-  Sparkles,
   ArrowRight,
   AlertCircle,
   Loader2,
@@ -19,15 +14,14 @@ import {
   MoreVertical,
   LogOut,
   Power,
-  Palette,
-  BookOpen,
-  Compass,
-  MessageCircle,
 } from "lucide-react";
 import { GAMES_CATALOG, type ExperienceMode } from "@/data/catalog";
 import { cn } from "@/lib/utils";
 import { GamePlayerClient } from "@/components/games/GamePlayerClient";
 import { FloatingVideoCall } from "./FloatingVideoCall";
+import { RoomWaitingHero } from "./RoomWaitingHero";
+import { RoomActivityGallery } from "./RoomActivityGallery";
+import { RoomNotesPanel } from "./RoomNotesPanel";
 import { useRoomSession } from "./RoomSessionContext";
 import { apiBeacon, apiFetch } from "@/lib/apiClient";
 import { getRoomSocket } from "@/lib/socketClient";
@@ -87,6 +81,7 @@ export function RoomClient({
   const [copied, setCopied] = useState(false);
   const [chatText, setChatText] = useState("");
   const [sending, setSending] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
   const [inCall, setInCall] = useState(false);
 
   const storageKey = `nearli_member_${code.toUpperCase()}`;
@@ -371,16 +366,21 @@ export function RoomClient({
     e.preventDefault();
     if (!chatText.trim() || !memberId || sending) return;
     setSending(true);
+    setNoteError(null);
     try {
       const res = await apiFetch(`/api/rooms/${encodeURIComponent(code)}/state`, {
         method: "POST",
         body: JSON.stringify({ token, memberId, message: chatText }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (res.ok && data.room) {
         setRoom(data.room);
         setChatText("");
+      } else {
+        setNoteError(data.error || "Could not send note. Please try again.");
       }
+    } catch {
+      setNoteError("Connection issue while sending note.");
     } finally {
       setSending(false);
     }
@@ -555,7 +555,7 @@ export function RoomClient({
             type="button"
             onClick={() => setInCall((prev) => !prev)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition",
+              "inline-flex min-h-[40px] items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition",
               inCall
                 ? "bg-espresso text-warm-ivory hover:bg-espresso/85"
                 : "bg-[#C91670] text-pure-white hover:bg-[#A6115B] shadow-[0_8px_20px_-10px_rgba(201,22,112,0.7)]"
@@ -564,33 +564,6 @@ export function RoomClient({
             <Video className="h-3.5 w-3.5" />
             <span>{inCall ? "End Video Call" : "Start Video Call"}</span>
           </button>
-          <button
-            type="button"
-            onClick={copyInvite}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border-warm bg-ivory px-4 py-2 text-xs font-semibold text-plum hover:bg-blush/50"
-          >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copied ? "Invite link copied!" : "Copy Invite Link"}</span>
-          </button>
-          <a
-            href={`https://wa.me/?text=${encodeURIComponent(
-              `Join our private NEARLI room: ${getInviteUrl()}`
-            )}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            <span>WhatsApp</span>
-          </a>
-          <button
-            type="button"
-            onClick={shareInvite}
-            className="inline-flex items-center gap-1.5 rounded-full bg-plum px-4 py-2 text-xs font-semibold text-ivory hover:bg-midnight"
-          >
-            <Share2 className="h-3.5 w-3.5 text-coral" />
-            <span>Share</span>
-          </button>
 
           {/* Room Settings Menu (Leave vs End Room) */}
           <div className="relative">
@@ -598,7 +571,7 @@ export function RoomClient({
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label="Room settings"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-sand bg-warm-ivory text-espresso hover:border-[#C91670]"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-sand bg-warm-ivory text-espresso hover:border-[#C91670]"
             >
               <MoreVertical className="h-4 w-4" />
             </button>
@@ -690,47 +663,31 @@ export function RoomClient({
         </div>
       )}
 
-      {/* Room Lobby Banner: Waiting vs Together */}
-      {room.members.length < 2 ? (
-        <div className="rounded-[28px] border border-[#E98AB8]/70 bg-gradient-to-r from-[#FFFDF9] via-[#FBF0F5] to-[#F7F3ED] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#C91670] text-pure-white font-display text-lg font-bold">
-              {room.members[0]?.name.slice(0, 1).toUpperCase()}
-            </div>
-            <div className="h-[1px] w-8 border-t-2 border-dashed border-[#C91670]/50" />
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-dashed border-[#E98AB8] bg-pure-white text-[#C91670] animate-pulse">
-              <Heart className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-display text-base font-semibold text-espresso">
-                Waiting for your person...
-              </p>
-              <p className="text-xs text-muted-brown">
-                Share the invite link or send via WhatsApp so they can join your slot.
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 px-5 py-3 flex items-center justify-between text-xs font-semibold text-emerald-900">
-          <span>You&apos;re together now. Let the fun begin! ❤️</span>
-          <span className="font-mono text-[11px] text-emerald-700">Room {room.code} Active</span>
-        </div>
-      )}
+      {/* Room Lobby Waiting / Connected Section */}
+      <RoomWaitingHero
+        roomCode={room.code}
+        members={room.members}
+        copied={copied}
+        whatsappHref={`https://wa.me/?text=${encodeURIComponent(
+          `Join our private NEARLI room: ${getInviteUrl()}`
+        )}`}
+        onCopyInvite={copyInvite}
+        onShareInvite={shareInvite}
+      />
 
-      {/* Main Split: Activity Stage + Room Notes/Chat */}
+      {/* Main Split: Activity Stage + Room Notes */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8 space-y-5">
           {activeGame ? (
-            <div className="rounded-[28px] border border-border-warm bg-white p-5 sm:p-7 shadow-xs space-y-5">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-border-warm">
-                <h2 className="font-display text-2xl font-medium text-plum">
-                  {activeGame.emoji} {activeGame.title}
+            <div className="rounded-[28px] border border-sand bg-pure-white p-5 sm:p-7 shadow-editorial space-y-5">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-sand/70">
+                <h2 className="font-display text-2xl font-medium text-espresso">
+                  {activeGame.title}
                 </h2>
                 <button
                   type="button"
                   onClick={() => selectActivity("lobby")}
-                  className="rounded-full border border-border-warm bg-ivory px-3.5 py-1.5 text-xs font-semibold text-plum hover:bg-blush/40"
+                  className="rounded-full border border-sand bg-warm-ivory px-4 py-2 text-xs font-semibold text-espresso hover:border-[#C91670]"
                 >
                   All Activities
                 </button>
@@ -790,161 +747,23 @@ export function RoomClient({
               />
             </div>
           ) : (
-            <div className="rounded-[28px] border border-border-warm bg-white p-5 sm:p-7 shadow-xs space-y-5">
-              <div className="space-y-1">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.15em] text-coral-deep">
-                  <Sparkles className="h-3.5 w-3.5" />
-                  Room Lobby
-                </span>
-                <h2 className="font-display text-2xl font-medium text-plum">
-                  Choose what to do together
-                </h2>
-                <p className="text-xs text-muted">
-                  Picking an activity notifies the room so both of you see it on screen.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {playableGames.map((g) => (
-                  <button
-                    key={g.slug}
-                    type="button"
-                    onClick={() => selectActivity(g.slug)}
-                    className="group flex items-start gap-3 rounded-2xl border border-border-warm bg-ivory/50 p-4 text-left transition hover:border-coral hover:bg-blush/35"
-                  >
-                    <span className="text-2xl">{g.emoji}</span>
-                    <div>
-                      <p className="font-display text-lg font-medium text-plum group-hover:text-coral-deep transition">
-                        {g.title}
-                      </p>
-                      <p className="text-xs text-muted line-clamp-2">
-                        {g.shortDescription}
-                      </p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              <div className="pt-3 border-t border-border-warm flex flex-wrap gap-2">
-                <Link
-                  href="/memories#photobooth"
-                  className="rounded-full border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-plum hover:bg-blush/40"
-                >
-                  Open Photobooth →
-                </Link>
-                <Link
-                  href="/memories#draw"
-                  className="rounded-full border border-border-warm bg-white px-4 py-2 text-xs font-semibold text-plum hover:bg-blush/40"
-                >
-                  Shared Canvas →
-                </Link>
-              </div>
-              {/* Studio & Experience Shortcuts (Same Room, Zero Re-creation) */}
-              <div className="pt-3 border-t border-sand/70 space-y-2.5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-brown">
-                  Studios &amp; Experiences (Same Room)
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <Link
-                    href="/art-studio"
-                    className="flex items-center gap-2.5 rounded-2xl border border-sand bg-warm-ivory/70 p-3.5 hover:border-[#C91670] transition"
-                  >
-                    <Palette className="h-4 w-4 text-[#C91670]" />
-                    <div>
-                      <p className="text-xs font-semibold text-espresso">Art Studio</p>
-                      <p className="text-[10px] text-muted-brown">Colour &amp; doodle</p>
-                    </div>
-                  </Link>
-                  <Link
-                    href="/memories"
-                    className="flex items-center gap-2.5 rounded-2xl border border-sand bg-warm-ivory/70 p-3.5 hover:border-[#C91670] transition"
-                  >
-                    <BookOpen className="h-4 w-4 text-[#C91670]" />
-                    <div>
-                      <p className="text-xs font-semibold text-espresso">Memories</p>
-                      <p className="text-[10px] text-muted-brown">Scrapbook &amp; booth</p>
-                    </div>
-                  </Link>
-                  <Link
-                    href="/virtual-dates"
-                    className="flex items-center gap-2.5 rounded-2xl border border-sand bg-warm-ivory/70 p-3.5 hover:border-[#C91670] transition"
-                  >
-                    <Compass className="h-4 w-4 text-[#C91670]" />
-                    <div>
-                      <p className="text-xs font-semibold text-espresso">Virtual Dates</p>
-                      <p className="text-[10px] text-muted-brown">Date ideas &amp; wheel</p>
-                    </div>
-                  </Link>
-                </div>
-              </div>
-            </div>
+            <RoomActivityGallery
+              activeActivity={room.activeActivity}
+              onSelectActivity={selectActivity}
+            />
           )}
         </div>
 
-        {/* Side Room Chat / Notes */}
-        <aside className="lg:col-span-4 flex flex-col rounded-[28px] border border-border-warm bg-white shadow-xs overflow-hidden max-h-[560px]">
-          <div className="border-b border-border-warm bg-ivory/70 px-5 py-3.5">
-            <h3 className="font-sans text-sm font-semibold text-plum">
-              Room Notes
-            </h3>
-            <p className="text-[11px] text-muted">
-              Synced between both participants every 3s
-            </p>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
-            {room.messages.map((msg) => {
-              const isMine = msg.senderId === memberId;
-              const isSystem = msg.senderId === "system";
-              return (
-                <div
-                  key={msg.id}
-                  className={cn(
-                    "rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed",
-                    isSystem
-                      ? "bg-ivory-deep text-muted text-center italic"
-                      : isMine
-                        ? "bg-plum text-ivory ml-6"
-                        : "bg-blush/75 text-plum mr-6"
-                  )}
-                >
-                  {!isSystem && (
-                    <p
-                      className={cn(
-                        "text-[10px] font-semibold mb-0.5",
-                        isMine ? "text-coral" : "text-plum/70"
-                      )}
-                    >
-                      {msg.senderName}
-                    </p>
-                  )}
-                  <p>{msg.text}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          <form
-            onSubmit={sendMessage}
-            className="border-t border-border-warm bg-ivory/50 p-3 flex items-center gap-2"
-          >
-            <input
-              type="text"
-              value={chatText}
-              onChange={(e) => setChatText(e.target.value)}
-              placeholder="Write a note..."
-              className="flex-1 rounded-full border border-border-warm bg-white px-4 py-2 text-xs text-plum focus:outline-none focus:border-plum"
-            />
-            <button
-              type="submit"
-              disabled={sending || !chatText.trim()}
-              aria-label="Send note"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-plum text-ivory hover:bg-midnight disabled:opacity-45"
-            >
-              <Send className="h-3.5 w-3.5" />
-            </button>
-          </form>
-        </aside>
+        {/* Side Room Notes */}
+        <RoomNotesPanel
+          messages={room.messages}
+          memberId={memberId}
+          chatText={chatText}
+          sending={sending}
+          noteError={noteError}
+          onChatTextChange={setChatText}
+          onSendMessage={sendMessage}
+        />
       </div>
 
       {/* Persistent Floating Draggable WebRTC Video Call (survives activity switches) */}

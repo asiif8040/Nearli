@@ -43,6 +43,10 @@ test.describe("NEARLI End-to-End User Flows", () => {
     await enterBtn.click();
     await expect(pageA).toHaveURL(/\/room\/[A-Z0-9]{6}/, { timeout: 15000 });
     await expect(pageA.getByText("Aarav", { exact: true }).first()).toBeVisible({ timeout: 10000 });
+    await expect(pageA.getByText("Waiting for your person...")).toBeVisible({ timeout: 10000 });
+    await expect(pageA.getByText("What shall we do together?")).toBeVisible({ timeout: 10000 });
+    await expect(pageA.getByRole("button", { name: /Copy Invite Link/i })).toBeVisible();
+    await expect(pageA.getByRole("link", { name: /Share via WhatsApp/i })).toBeVisible();
 
     // 2. Second browser joins via invite URL
     await pageB.goto(relativeInvite!, { waitUntil: "domcontentloaded" });
@@ -51,6 +55,21 @@ test.describe("NEARLI End-to-End User Flows", () => {
 
     await expect(pageB.getByText("Maya", { exact: true }).first()).toBeVisible({ timeout: 10000 });
     await expect(pageA.getByText("Maya", { exact: true }).first()).toBeVisible({ timeout: 10000 });
+    await expect(pageA.getByText("You're together now. Let the fun begin.")).toBeVisible({
+      timeout: 10000,
+    });
+
+    // Activity selection and Room Notes sync across both browsers
+    await pageA.getByLabel("Write a room note").fill("Ready for round one!");
+    await pageA.getByRole("button", { name: "Send note" }).click();
+    await expect(pageB.getByText("Ready for round one!")).toBeVisible({ timeout: 10000 });
+
+    await pageA.getByRole("button", { name: /Tic-Tac-Toe/i }).click();
+    await expect(pageA.getByRole("button", { name: "All Activities" })).toBeVisible({
+      timeout: 10000,
+    });
+    await pageA.getByRole("button", { name: "All Activities" }).click();
+    await expect(pageA.getByText("What shall we do together?")).toBeVisible({ timeout: 10000 });
 
     // 3. Third browser is blocked from joining (2-person cap)
     await pageC.goto(relativeInvite!, { waitUntil: "domcontentloaded" });
