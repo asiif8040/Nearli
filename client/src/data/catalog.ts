@@ -28,6 +28,27 @@ export interface GameItem {
 
 export const GAMES_CATALOG: GameItem[] = [
   {
+    slug: "our-future-together",
+    title: "Our Future Together",
+    shortDescription:
+      "Two hearts. One future. A seven-chapter interactive date to design your dream home, cities, adventures, and shared vision board.",
+    category: "Romantic",
+    tags: ["Romantic", "Cooperative", "Casual"],
+    players: "2 players",
+    duration: "15–25 min",
+    playable: true,
+    multiplayerReady: true,
+    accent: "coral",
+    emoji: "💖",
+    featuredOnHome: true,
+    instructions: [
+      "Move through seven guided chapters independently inside your private room.",
+      "Reveal both answers together once both partners submit each chapter.",
+      "Build, customize, export, and save your combined Vision Board to NEARLI Memories.",
+    ],
+    modeSupport: ["couple", "friends"],
+  },
+  {
     slug: "would-you-rather",
     title: "Would You Rather",
     shortDescription:

@@ -12,6 +12,7 @@ import {
   Dices,
   Flame,
   Grid3X3,
+  Heart,
   HeartHandshake,
   KeyRound,
   Palette,
@@ -29,6 +30,7 @@ interface RoomActivityGalleryProps {
 }
 
 const SLUG_ICON: Record<string, LucideIcon> = {
+  "our-future-together": Heart,
   "would-you-rather": HeartHandshake,
   "truth-or-dare": Flame,
   "secret-word": KeyRound,
@@ -63,8 +65,8 @@ const CATEGORY_GROUPS: CategoryGroup[] = [
   {
     id: "memories",
     label: "Create Memories",
-    subtitle: "Dates, art & shared keepsakes",
-    slugs: ["date-wheel"],
+    subtitle: "Interactive dates, art & shared keepsakes",
+    slugs: ["our-future-together", "date-wheel"],
   },
 ];
 

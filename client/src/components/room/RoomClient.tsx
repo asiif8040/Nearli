@@ -744,6 +744,16 @@ export function RoomClient({
                       }
                     : undefined
                 }
+                ourFutureMultiplayer={
+                  activeGame.slug === "our-future-together" && memberId
+                    ? {
+                        roomCode: room.code,
+                        token,
+                        memberId,
+                      }
+                    : undefined
+                }
+                onReturnToRoom={() => selectActivity("lobby")}
               />
             </div>
           ) : (

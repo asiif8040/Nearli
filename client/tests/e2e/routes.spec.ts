@@ -20,6 +20,7 @@ const CORE_ROUTES = [
   "/games/dots-and-boxes",
   "/games/memory-challenge",
   "/games/tic-tac-toe",
+  "/games/our-future-together",
 ];
 
 test.describe("NEARLI Routes & Mobile Responsiveness", () => {

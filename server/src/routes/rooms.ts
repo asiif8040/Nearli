@@ -33,6 +33,19 @@ import {
   type RepairChoiceId,
 } from "../engines/twoCastlesEngine.js";
 import {
+  addSharedItem,
+  advanceChapterReveal,
+  completeChapterAndAdvance,
+  createInitialOurFutureState,
+  finishExperience,
+  navigateChapter,
+  projectOurFutureForViewer,
+  startOurFutureExperience,
+  submitChapterAnswers,
+  updateVisionBoard,
+  type OurFutureState,
+} from "../engines/ourFutureEngine.js";
+import {
   applyConfirmPlayer,
   applyMoveToken,
   applyRollDice,
@@ -934,6 +947,154 @@ router.post("/:code/memory", async (req, res) => {
   const payload = { memoryState: result.room.memoryState, memberCount: result.room.members.length };
   getIO()?.to(`room:${result.room.code}`).emit("game:memory", payload);
   res.json(payload);
+});
+
+async function emitOurFutureToRoom(room: RoomRecord, state: OurFutureState) {
+  const io = getIO();
+  if (!io) return;
+  const sockets = await io.in(`room:${room.code}`).fetchSockets();
+  for (const sock of sockets) {
+    const sockMemberId = sock.data?.memberId as string | undefined;
+    if (!sockMemberId) continue;
+    const slotIdx = room.members.findIndex((m) => m.id === sockMemberId);
+    if (slotIdx !== 0 && slotIdx !== 1) continue;
+    sock.emit("game:our-future", {
+      ourFutureState: projectOurFutureForViewer(state, slotIdx as 0 | 1),
+      memberCount: room.members.length,
+    });
+  }
+}
+
+router.get("/:code/our-future", async (req, res) => {
+  const code = String(req.params.code).toUpperCase();
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const memberId = typeof req.query.memberId === "string" ? req.query.memberId : "";
+
+  const room = await hydrateRoomFromDb(code);
+  if (!room || room.ended) {
+    res.status(room?.ended ? 410 : 404).json({ error: room?.ended ? "Room has ended." : "Room not found." });
+    return;
+  }
+  if (!verifyToken(room.inviteToken, token)) {
+    res.status(403).json({ error: "Forbidden." });
+    return;
+  }
+
+  const slotIdx = room.members.findIndex((m) => m.id === memberId);
+  if (slotIdx !== 0 && slotIdx !== 1) {
+    res.status(403).json({ error: "Only authorized room participants may access this experience." });
+    return;
+  }
+
+  let state = room.ourFutureState;
+  if (!state) {
+    state = createInitialOurFutureState(
+      room.members[0]?.name || "Partner 1",
+      room.members[1]?.name || "Partner 2"
+    );
+    await updateRoomGameField(code, "ourFutureState", room.version, state);
+  } else {
+    state = {
+      ...state,
+      players: [
+        { name: room.members[0]?.name || "Partner 1" },
+        { name: room.members[1]?.name || "Partner 2" },
+      ],
+    };
+  }
+
+  res.json({
+    ourFutureState: projectOurFutureForViewer(state, slotIdx as 0 | 1),
+    memberCount: room.members.length,
+  });
+});
+
+router.post("/:code/our-future", async (req, res) => {
+  const code = String(req.params.code).toUpperCase();
+  const body = req.body ?? {};
+  const token = typeof body.token === "string" ? body.token : "";
+  const memberId = typeof body.memberId === "string" ? body.memberId : "";
+  const action = typeof body.action === "string" ? body.action : "";
+
+  const result = await runGameMutation(code, token, memberId, "ourFutureState", (room, slot) => {
+    let state =
+      room.ourFutureState ||
+      createInitialOurFutureState(
+        room.members[0]?.name || "Partner 1",
+        room.members[1]?.name || "Partner 2"
+      );
+
+    state = {
+      ...state,
+      players: [
+        { name: room.members[0]?.name || "Partner 1" },
+        { name: room.members[1]?.name || "Partner 2" },
+      ],
+    };
+
+    if (action === "start") {
+      return { nextState: startOurFutureExperience(state) };
+    }
+    if (action === "submit_chapter") {
+      return submitChapterAnswers(
+        state,
+        slot,
+        Number(body.chapterIndex),
+        body.answers,
+        typeof body.customNote === "string" ? body.customNote : undefined
+      );
+    }
+    if (action === "advance_reveal") {
+      return advanceChapterReveal(state, Number(body.chapterIndex));
+    }
+    if (action === "complete_chapter") {
+      return completeChapterAndAdvance(
+        state,
+        Number(body.chapterIndex),
+        body.advance !== false
+      );
+    }
+    if (action === "navigate_chapter") {
+      return navigateChapter(state, Number(body.targetIndex), Boolean(body.skipCurrent));
+    }
+    if (action === "finish") {
+      return { nextState: finishExperience(state) };
+    }
+    if (action === "add_shared_item") {
+      return addSharedItem(state, slot, {
+        kind: body.kind,
+        chapterIndex: typeof body.chapterIndex === "number" ? body.chapterIndex : undefined,
+        text: typeof body.text === "string" ? body.text : undefined,
+        routine: Array.isArray(body.routine) ? body.routine : undefined,
+      });
+    }
+    if (action === "update_board") {
+      return { nextState: updateVisionBoard(state, body.patch ?? {}) };
+    }
+    if (action === "replay") {
+      return {
+        nextState: createInitialOurFutureState(
+          room.members[0]?.name || "Partner 1",
+          room.members[1]?.name || "Partner 2"
+        ),
+      };
+    }
+    return { error: "Invalid action." };
+  });
+
+  if (!result.ok) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
+
+  const nextState = result.room.ourFutureState!;
+  const viewerSlot = result.room.members.findIndex((m) => m.id === memberId) === 0 ? 0 : 1;
+  await emitOurFutureToRoom(result.room, nextState);
+
+  res.json({
+    ourFutureState: projectOurFutureForViewer(nextState, viewerSlot),
+    memberCount: result.room.members.length,
+  });
 });
 
 export default router;

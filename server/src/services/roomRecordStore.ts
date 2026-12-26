@@ -5,6 +5,7 @@ import type { TicTacToeState } from "../engines/ticTacToeEngine.js";
 import type { DotsState } from "../engines/dotsAndBoxesEngine.js";
 import type { MemoryState } from "../engines/memoryEngine.js";
 import type { TwoCastlesState } from "../engines/twoCastlesEngine.js";
+import type { OurFutureState } from "../engines/ourFutureEngine.js";
 
 export type ExperienceMode = "couple" | "friends";
 export type PresenceStatus = "online" | "reconnecting" | "offline";
@@ -50,6 +51,7 @@ export interface RoomRecord {
   dotsState?: DotsState;
   memoryState?: MemoryState;
   twoCastlesState?: TwoCastlesState;
+  ourFutureState?: OurFutureState;
   activeActivity: string;
   ended?: boolean;
   endedAt?: number;
@@ -60,7 +62,8 @@ export type GameStateField =
   | "ticTacToeState"
   | "dotsState"
   | "memoryState"
-  | "twoCastlesState";
+  | "twoCastlesState"
+  | "ourFutureState";
 
 export const ACTIVE_ROOM_TTL_MS = 24 * 60 * 60 * 1000;
 export const ENDED_ROOM_RETENTION_MS = 24 * 60 * 60 * 1000;

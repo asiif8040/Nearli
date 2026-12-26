@@ -71,6 +71,26 @@ test.describe("NEARLI End-to-End User Flows", () => {
     await pageA.getByRole("button", { name: "All Activities" }).click();
     await expect(pageA.getByText("What shall we do together?")).toBeVisible({ timeout: 10000 });
 
+    // Launch Our Future Together, verify independent submission + reveal sync
+    await pageA.getByRole("button", { name: /Our Future Together/i }).click();
+    await expect(pageA.getByText("OUR FUTURE TOGETHER")).toBeVisible({ timeout: 10000 });
+    await pageA.getByRole("button", { name: /Start Dreaming Together/i }).click();
+    await expect(pageA.getByText("Chapter 1 of 7")).toBeVisible({ timeout: 10000 });
+
+    await pageA.getByRole("button", { name: /Cozy cottage/i }).click();
+    await pageA.getByRole("button", { name: /Lock In My Choices/i }).click();
+    await expect(pageA.getByText(/Your dream is sealed/i)).toBeVisible({ timeout: 10000 });
+
+    // Partner B opens Our Future Together via Socket.IO room sync or activity click
+    await expect(pageB.getByText("Chapter 1 of 7")).toBeVisible({ timeout: 10000 });
+    await pageB.getByRole("button", { name: /Cozy cottage/i }).click();
+    await pageB.getByRole("button", { name: /Lock In My Choices/i }).click();
+
+    await expect(pageA.getByText("Chapter Reveal")).toBeVisible({ timeout: 10000 });
+    await expect(pageB.getByText("Chapter Reveal")).toBeVisible({ timeout: 10000 });
+    await pageA.getByRole("button", { name: "All Activities" }).click();
+    await expect(pageA.getByText("What shall we do together?")).toBeVisible({ timeout: 10000 });
+
     // 3. Third browser is blocked from joining (2-person cap)
     await pageC.goto(relativeInvite!, { waitUntil: "domcontentloaded" });
     await pageC.getByPlaceholder(/name/i).first().fill("Intruder");

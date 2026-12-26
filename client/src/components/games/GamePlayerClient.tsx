@@ -9,6 +9,10 @@ import { TicTacToeSuite, type TTTMultiplayerProps } from "../tictactoe/TicTacToe
 import { DotsAndBoxesSuite, type DotsMultiplayerProps } from "../dots/DotsAndBoxesSuite";
 import { MemoryChallengeSuite, type MemoryMultiplayerProps } from "../memory/MemoryChallengeSuite";
 import { TwoCastlesSuite, type TwoCastlesMultiplayerProps } from "../castles/TwoCastlesSuite";
+import {
+  OurFutureTogetherGame,
+  type OurFutureMultiplayerProps,
+} from "./our-future/OurFutureTogetherGame";
 import { RequirePrivateRoom } from "@/components/room/RequirePrivateRoom";
 
 export function GamePlayerClient({
@@ -18,6 +22,8 @@ export function GamePlayerClient({
   dotsMultiplayer,
   memoryMultiplayer,
   castlesMultiplayer,
+  ourFutureMultiplayer,
+  onReturnToRoom,
 }: {
   slug: string;
   ludoMultiplayer?: LudoMultiplayerProps;
@@ -25,13 +31,16 @@ export function GamePlayerClient({
   dotsMultiplayer?: DotsMultiplayerProps;
   memoryMultiplayer?: MemoryMultiplayerProps;
   castlesMultiplayer?: TwoCastlesMultiplayerProps;
+  ourFutureMultiplayer?: OurFutureMultiplayerProps;
+  onReturnToRoom?: () => void;
 }) {
   const insideRoom = Boolean(
     ludoMultiplayer ||
       tttMultiplayer ||
       dotsMultiplayer ||
       memoryMultiplayer ||
-      castlesMultiplayer
+      castlesMultiplayer ||
+      ourFutureMultiplayer
   );
 
   const renderGame = () => {
@@ -52,6 +61,13 @@ export function GamePlayerClient({
         return <MemoryChallengeSuite multiplayer={memoryMultiplayer} />;
       case "two-castles":
         return <TwoCastlesSuite multiplayer={castlesMultiplayer} />;
+      case "our-future-together":
+        return (
+          <OurFutureTogetherGame
+            multiplayer={ourFutureMultiplayer}
+            onReturnToRoom={onReturnToRoom}
+          />
+        );
       case "date-wheel":
         return <DateWheelGame />;
       default:
