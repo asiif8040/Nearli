@@ -89,7 +89,13 @@ describe("Room Lobby Redesigned Components", () => {
       />
     );
 
-    expect(screen.getByText("No notes yet")).toBeInTheDocument();
+    expect(screen.getByText("Little notes, big feelings.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Collapse room notes/i }));
+    expect(screen.getByRole("button", { name: /Expand room notes/i })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
 
     rerender(
       <RoomNotesPanel

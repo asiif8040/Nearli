@@ -304,13 +304,15 @@ export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMet
       </AnimatePresence>
 
       {/* Compact Floating Pill */}
-      <button
+      <motion.button
         type="button"
         onClick={() => setExpanded((prev) => !prev)}
         aria-expanded={expanded}
         aria-label="Toggle shared Love Meter"
+        whileHover={prefersReducedMotion ? undefined : { y: -2, scale: 1.02 }}
+        whileTap={prefersReducedMotion ? undefined : { scale: 0.98 }}
         className={cn(
-          "group flex items-center gap-2.5 rounded-full border border-[#E98AB8]/80 bg-[#FFFDF9]/95 px-3.5 py-2 shadow-[0_12px_28px_-12px_rgba(201,22,112,0.45)] backdrop-blur-sm transition hover:border-[#C91670]"
+          "group flex items-center gap-2.5 rounded-full border border-[#E98AB8]/85 bg-[#FFFDF9]/95 px-3.5 py-2 shadow-[0_14px_34px_-12px_rgba(201,22,112,0.52)] backdrop-blur-md transition-colors hover:border-[#C91670]"
         )}
       >
         <div className="relative flex h-8 w-8 items-center justify-center">
@@ -333,13 +335,14 @@ export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMet
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
               strokeLinecap="round"
+              className="transition-all duration-500"
             />
           </svg>
-          <Heart className="absolute h-3.5 w-3.5 text-[#C91670] fill-current" />
+          <Heart className="absolute h-3.5 w-3.5 text-[#C91670] fill-current transition-transform duration-200 group-hover:scale-110" />
         </div>
 
         <div className="text-left leading-tight">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-brown">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C91670]">
             {meter ? `Lv.${meter.currentLevel} ${meter.levelTitle}` : "Love Meter"}
           </p>
           <p className="font-display text-xs font-semibold text-espresso">
@@ -359,7 +362,7 @@ export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMet
             expanded && "rotate-180"
           )}
         />
-      </button>
+      </motion.button>
     </div>
   );
 }

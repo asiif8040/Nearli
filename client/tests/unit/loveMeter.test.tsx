@@ -73,7 +73,8 @@ const SAMPLE_METER: LoveMeterSummary = {
 
 describe("LoveMeter UI", () => {
   it("renders compact meter and expands to show level, badges, activity history, and disclaimer", () => {
-    render(<LoveMeter initialMeter={SAMPLE_METER} forceVisible />);
+    const { container } = render(<LoveMeter initialMeter={SAMPLE_METER} forceVisible />);
+    expect(container.firstElementChild).toHaveClass("fixed", "bottom-4", "left-4");
 
     expect(screen.getByText("Lv.2 Lovebirds")).toBeInTheDocument();
     expect(screen.getByText("45% · 1450 pts")).toBeInTheDocument();
