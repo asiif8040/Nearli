@@ -5,6 +5,12 @@ import { env } from "../config/env.js";
 import { inviteEmailRateLimiter } from "../middleware/auth.js";
 import { sendPartnerInviteEmail } from "../services/email.js";
 import {
+  awardLoveMeterEvent,
+  getLoveMeterSummary,
+  processSharedPlayHeartbeat,
+  resolveCoupleIdForRoom,
+} from "../services/loveMeterService.js";
+import {
   createRoom,
   endRoom,
   hydrateRoomFromDb,
@@ -328,7 +334,36 @@ router.post("/:code/heartbeat", async (req, res) => {
 
   const sanitized = sanitizeRoom(room);
   getIO()?.to(`room:${room.code}`).emit("room:updated", { room: sanitized });
+
+  if (!offline) {
+    await processSharedPlayHeartbeat(room, memberId).catch(() => {});
+  }
+
   res.json({ ok: true, room: sanitized });
+});
+
+router.get("/:code/love-meter", async (req, res) => {
+  const code = String(req.params.code).toUpperCase();
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  const memberId = typeof req.query.memberId === "string" ? req.query.memberId : "";
+
+  const room = await hydrateRoomFromDb(code);
+  if (!room || room.ended) {
+    res.status(room?.ended ? 410 : 404).json({ error: room?.ended ? "Room has ended." : "Room not found." });
+    return;
+  }
+  if (!verifyToken(room.inviteToken, token)) {
+    res.status(403).json({ error: "Forbidden." });
+    return;
+  }
+  if (!room.members.some((m) => m.id === memberId)) {
+    res.status(403).json({ error: "Only authorized room participants may access the Love Meter." });
+    return;
+  }
+
+  const coupleId = resolveCoupleIdForRoom(room);
+  const meter = await getLoveMeterSummary(coupleId);
+  res.json({ meter });
 });
 
 router.post("/:code/state", async (req, res) => {
@@ -528,6 +563,7 @@ router.post("/:code/two-castles", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
+  let prevCastlesWinner: 0 | 1 | null = null;
   const result = await runGameMutation(code, token, memberId, "twoCastlesState", (room, slot) => {
     let state =
       room.twoCastlesState && isValidCastlesState(room.twoCastlesState)
@@ -536,6 +572,7 @@ router.post("/:code/two-castles", async (req, res) => {
             room.members[0]?.name || "Player 1",
             room.members[1]?.name || "Player 2"
           );
+    prevCastlesWinner = state.winner;
     state = {
       ...state,
       players: [
@@ -586,6 +623,20 @@ router.post("/:code/two-castles", async (req, res) => {
     return;
   }
 
+  const nextCastles = result.room.twoCastlesState;
+  if (prevCastlesWinner === null && nextCastles && nextCastles.winner !== null) {
+    const coupleId = resolveCoupleIdForRoom(result.room);
+    await awardLoveMeterEvent({
+      coupleId,
+      roomCode: result.room.code,
+      actorMemberId: memberId,
+      eventType: "game_completed",
+      sourceActivity: "two-castles",
+      label: "Completed Two Castles match",
+      idempotencyKey: `${coupleId}:two-castles:${result.room.code}:t${nextCastles.turn}:w${nextCastles.winner}`,
+    }).catch(() => {});
+  }
+
   const payload = {
     castlesState: result.room.twoCastlesState,
     memberCount: result.room.members.length,
@@ -630,6 +681,7 @@ router.post("/:code/ludo", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
+  let prevLudoWinner: 0 | 1 | null = null;
   const result = await runGameMutation(code, token, memberId, "ludoState", (room, slot) => {
     let state =
       room.ludoState ||
@@ -637,6 +689,7 @@ router.post("/:code/ludo", async (req, res) => {
         room.members[0]?.name || "Player 1",
         room.members[1]?.name || "Player 2"
       );
+    prevLudoWinner = state.winnerSlot;
     state = {
       ...state,
       players: [
@@ -680,6 +733,20 @@ router.post("/:code/ludo", async (req, res) => {
     return;
   }
 
+  const nextLudo = result.room.ludoState;
+  if (prevLudoWinner === null && nextLudo && nextLudo.winnerSlot !== null) {
+    const coupleId = resolveCoupleIdForRoom(result.room);
+    await awardLoveMeterEvent({
+      coupleId,
+      roomCode: result.room.code,
+      actorMemberId: memberId,
+      eventType: "game_completed",
+      sourceActivity: "ludo",
+      label: "Completed Ludo match",
+      idempotencyKey: `${coupleId}:ludo:${result.room.code}:w${nextLudo.winnerSlot}:r${nextLudo.rollCount}`,
+    }).catch(() => {});
+  }
+
   const payload = { ludoState: result.room.ludoState, memberCount: result.room.members.length };
   getIO()?.to(`room:${result.room.code}`).emit("game:ludo", payload);
   res.json(payload);
@@ -721,6 +788,7 @@ router.post("/:code/tictactoe", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
+  let prevTttStatus: string = "playing";
   const result = await runGameMutation(code, token, memberId, "ticTacToeState", (room, slot) => {
     let state =
       room.ticTacToeState ||
@@ -728,6 +796,7 @@ router.post("/:code/tictactoe", async (req, res) => {
         room.members[0]?.name || "Player 1",
         room.members[1]?.name || "Player 2"
       );
+    prevTttStatus = state.status;
     state = {
       ...state,
       players: [
@@ -754,6 +823,24 @@ router.post("/:code/tictactoe", async (req, res) => {
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
     return;
+  }
+
+  const nextTtt = result.room.ticTacToeState;
+  if (
+    prevTttStatus === "playing" &&
+    nextTtt &&
+    (nextTtt.status === "won" || nextTtt.status === "draw" || nextTtt.status === "match_won")
+  ) {
+    const coupleId = resolveCoupleIdForRoom(result.room);
+    await awardLoveMeterEvent({
+      coupleId,
+      roomCode: result.room.code,
+      actorMemberId: memberId,
+      eventType: "game_completed",
+      sourceActivity: "tic-tac-toe",
+      label: "Completed Tic-Tac-Toe round",
+      idempotencyKey: `${coupleId}:tictactoe:${result.room.code}:r${nextTtt.round}:${nextTtt.scores[0]}-${nextTtt.scores[1]}-${nextTtt.scores.draws}`,
+    }).catch(() => {});
   }
 
   const payload = { tttState: result.room.ticTacToeState, memberCount: result.room.members.length };
@@ -798,6 +885,7 @@ router.post("/:code/dots", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
+  let prevDotsWinner: 0 | 1 | "draw" | null = null;
   const result = await runGameMutation(code, token, memberId, "dotsState", (room, slot) => {
     let state =
       room.dotsState ||
@@ -806,6 +894,7 @@ router.post("/:code/dots", async (req, res) => {
         room.members[1]?.name || "Player 2",
         6
       );
+    prevDotsWinner = state.winnerSlot;
     state = {
       ...state,
       players: [
@@ -844,6 +933,20 @@ router.post("/:code/dots", async (req, res) => {
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
     return;
+  }
+
+  const nextDots = result.room.dotsState;
+  if (prevDotsWinner === null && nextDots && nextDots.winnerSlot !== null) {
+    const coupleId = resolveCoupleIdForRoom(result.room);
+    await awardLoveMeterEvent({
+      coupleId,
+      roomCode: result.room.code,
+      actorMemberId: memberId,
+      eventType: "game_completed",
+      sourceActivity: "dots-and-boxes",
+      label: "Completed Dots & Boxes match",
+      idempotencyKey: `${coupleId}:dots:${result.room.code}:r${nextDots.round}:${nextDots.matchWins[0]}-${nextDots.matchWins[1]}-${nextDots.matchWins.draws}`,
+    }).catch(() => {});
   }
 
   const payload = { dotsState: result.room.dotsState, memberCount: result.room.members.length };
@@ -887,6 +990,7 @@ router.post("/:code/memory", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = body.action as string;
 
+  let prevMemoryWinner: 0 | 1 | "draw" | null = null;
   const result = await runGameMutation(code, token, memberId, "memoryState", (room, slot) => {
     let state =
       room.memoryState ||
@@ -894,6 +998,7 @@ router.post("/:code/memory", async (req, res) => {
         room.members[0]?.name || "Player 1",
         room.members[1]?.name || "Player 2"
       );
+    prevMemoryWinner = state.winnerSlot;
     state = {
       ...state,
       players: [
@@ -942,6 +1047,20 @@ router.post("/:code/memory", async (req, res) => {
   if (!result.ok) {
     res.status(result.status).json({ error: result.error });
     return;
+  }
+
+  const nextMem = result.room.memoryState;
+  if (prevMemoryWinner === null && nextMem && nextMem.winnerSlot !== null) {
+    const coupleId = resolveCoupleIdForRoom(result.room);
+    await awardLoveMeterEvent({
+      coupleId,
+      roomCode: result.room.code,
+      actorMemberId: memberId,
+      eventType: "game_completed",
+      sourceActivity: "memory-challenge",
+      label: "Completed Memory Challenge",
+      idempotencyKey: `${coupleId}:memory-game:${result.room.code}:s${nextMem.players[0].score}-${nextMem.players[1].score}`,
+    }).catch(() => {});
   }
 
   const payload = { memoryState: result.room.memoryState, memberCount: result.room.members.length };
@@ -1016,6 +1135,7 @@ router.post("/:code/our-future", async (req, res) => {
   const memberId = typeof body.memberId === "string" ? body.memberId : "";
   const action = typeof body.action === "string" ? body.action : "";
 
+  let completedChapterIdx: number | null = null;
   const result = await runGameMutation(code, token, memberId, "ourFutureState", (room, slot) => {
     let state =
       room.ourFutureState ||
@@ -1048,11 +1168,13 @@ router.post("/:code/our-future", async (req, res) => {
       return advanceChapterReveal(state, Number(body.chapterIndex));
     }
     if (action === "complete_chapter") {
-      return completeChapterAndAdvance(
-        state,
-        Number(body.chapterIndex),
-        body.advance !== false
-      );
+      const idx = Number(body.chapterIndex);
+      const prevState = state.chapters[idx]?.machineState;
+      const out = completeChapterAndAdvance(state, idx, body.advance !== false);
+      if (out.nextState && prevState !== "completed" && out.nextState.chapters[idx]?.machineState === "completed") {
+        completedChapterIdx = idx;
+      }
+      return out;
     }
     if (action === "navigate_chapter") {
       return navigateChapter(state, Number(body.targetIndex), Boolean(body.skipCurrent));
@@ -1090,6 +1212,20 @@ router.post("/:code/our-future", async (req, res) => {
   const nextState = result.room.ourFutureState!;
   const viewerSlot = result.room.members.findIndex((m) => m.id === memberId) === 0 ? 0 : 1;
   await emitOurFutureToRoom(result.room, nextState);
+
+  if (completedChapterIdx !== null) {
+    const chTitle = nextState.chapters[completedChapterIdx]?.title || `Chapter ${completedChapterIdx + 1}`;
+    const coupleId = resolveCoupleIdForRoom(result.room);
+    await awardLoveMeterEvent({
+      coupleId,
+      roomCode: result.room.code,
+      actorMemberId: memberId,
+      eventType: "our_future_chapter_completed",
+      sourceActivity: "our-future-together",
+      label: `Completed "${chTitle}"`,
+      idempotencyKey: `${coupleId}:our-future:chapter:${completedChapterIdx}`,
+    }).catch(() => {});
+  }
 
   res.json({
     ourFutureState: projectOurFutureForViewer(nextState, viewerSlot),

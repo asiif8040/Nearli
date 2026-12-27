@@ -17,6 +17,7 @@ test.describe("NEARLI End-to-End User Flows", () => {
   test("Scenario B, C, E: Two-browser room create, join, 3rd-user block, and owner end room", async ({
     browser,
   }) => {
+    test.setTimeout(60000);
     const contextA = await browser.newContext();
     const contextB = await browser.newContext();
     const contextC = await browser.newContext();
@@ -68,6 +69,28 @@ test.describe("NEARLI End-to-End User Flows", () => {
     await expect(pageA.getByRole("button", { name: "All Activities" })).toBeVisible({
       timeout: 10000,
     });
+
+    // Both partners see the Love Meter, complete a Tic-Tac-Toe round, and see +20 pts persist across refresh
+    await expect(pageA.getByRole("button", { name: /Toggle shared Love Meter/i })).toBeVisible({
+      timeout: 10000,
+    });
+    const tttMoves: Array<[typeof pageA, number]> = [
+      [pageA, 0],
+      [pageB, 3],
+      [pageA, 1],
+      [pageB, 4],
+      [pageA, 2],
+    ];
+    for (const [p, idx] of tttMoves) {
+      await p.getByRole("button", { name: new RegExp(`^Cell ${idx + 1},`) }).click();
+    }
+    await expect(pageA.getByText(/20 pts/)).toBeVisible({ timeout: 10000 });
+    await expect(pageB.getByText(/20 pts/)).toBeVisible({ timeout: 10000 });
+
+    // Refreshing Partner A preserves 20 pts without duplicating
+    await pageA.reload({ waitUntil: "domcontentloaded" });
+    await expect(pageA.getByText(/20 pts/)).toBeVisible({ timeout: 10000 });
+
     await pageA.getByRole("button", { name: "All Activities" }).click();
     await expect(pageA.getByText("What shall we do together?")).toBeVisible({ timeout: 10000 });
 
@@ -135,7 +158,7 @@ test.describe("NEARLI End-to-End User Flows", () => {
     await expect(page).toHaveURL(/\/login\?next=%2Fmemories/, { timeout: 15000 });
 
     await page.getByRole("link", { name: /Create an account/i }).click();
-    await expect(page).toHaveURL(/\/signup\?next=%2Fmemories/);
+    await expect(page).toHaveURL(/\/signup\?next=%2Fmemories/, { timeout: 15000 });
 
     const uniqueEmail = `e2e-${Date.now()}@example.com`;
     await page.locator("#signup-name").fill("E2E User");

@@ -5,6 +5,8 @@ import { z } from "zod";
 import { Memory, MemoryFile } from "../models/memory.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.js";
 import { deleteCloudinaryAsset } from "../services/cloudinary.js";
+import { awardLoveMeterEvent, resolveCoupleIdForRoom } from "../services/loveMeterService.js";
+import { hydrateRoomFromDb, verifyToken } from "../services/roomRecordStore.js";
 
 const router = Router();
 
@@ -32,6 +34,9 @@ router.post("/", async (req: AuthenticatedRequest, res: Response) => {
     tags: z.array(z.string()).max(10).optional(),
     meta: z.record(z.string(), z.unknown()).optional(),
     roomId: z.string().optional(),
+    roomCode: z.string().optional(),
+    token: z.string().optional(),
+    memberId: z.string().optional(),
     fileIds: z.array(z.string()).max(8).optional(),
   });
   const parsed = schema.safeParse(req.body);
@@ -78,8 +83,36 @@ router.post("/", async (req: AuthenticatedRequest, res: Response) => {
     );
   }
 
+  let loveMeterAward: Awaited<ReturnType<typeof awardLoveMeterEvent>> | null = null;
+  if (parsed.data.roomCode && parsed.data.token && parsed.data.memberId) {
+    const room = await hydrateRoomFromDb(parsed.data.roomCode);
+    if (
+      room &&
+      !room.ended &&
+      verifyToken(room.inviteToken, parsed.data.token) &&
+      room.members.some((m) => m.id === parsed.data.memberId)
+    ) {
+      const coupleId = resolveCoupleIdForRoom(room);
+      const isVisionBoard = parsed.data.meta?.experience === "our-future-together";
+      loveMeterAward = await awardLoveMeterEvent({
+        coupleId,
+        roomCode: room.code,
+        actorMemberId: parsed.data.memberId,
+        actorUserId: ownerId,
+        eventType: isVisionBoard ? "vision_board_saved" : "shared_memory_created",
+        sourceActivity: isVisionBoard ? "our-future-together" : parsed.data.type,
+        label: isVisionBoard
+          ? "Saved Our Future Together Vision Board"
+          : `Created shared ${parsed.data.type} memory`,
+        idempotencyKey: isVisionBoard
+          ? `${coupleId}:vision-board:${room.code}`
+          : `${coupleId}:memory:${String(memory._id)}`,
+      }).catch(() => null);
+    }
+  }
+
   const populated = await memory.populate({ path: "files", match: { ownerId } });
-  res.status(201).json({ memory: populated });
+  res.status(201).json({ memory: populated, loveMeter: loveMeterAward?.meter || null });
 });
 
 router.patch("/:id", async (req: AuthenticatedRequest, res: Response) => {

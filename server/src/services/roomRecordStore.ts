@@ -38,6 +38,7 @@ export interface SignalMessage {
 
 export interface RoomRecord {
   code: string;
+  coupleId?: string;
   inviteToken: string;
   mode: ExperienceMode;
   version?: number;
@@ -134,6 +135,7 @@ export async function createRoom(
     const expiresAt = now + ACTIVE_ROOM_TTL_MS;
     const room: RoomRecord = {
       code,
+      coupleId: `room:${code}`,
       inviteToken,
       mode,
       version: 1,

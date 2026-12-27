@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthContext";
+import { useRoomSession } from "@/components/room/RoomSessionContext";
 import { apiFetch, parseApiJson } from "@/lib/apiClient";
 import { cn } from "@/lib/utils";
 import type {
@@ -158,6 +159,7 @@ export function VisionBoardBuilder({
   onBackToChapters,
 }: VisionBoardBuilderProps) {
   const { user } = useAuth();
+  const { session: roomSession } = useRoomSession();
   const [titleDraft, setTitleDraft] = useState(state.visionBoard.customTitle || "Our Future Together");
   const [noteDraft, setNoteDraft] = useState(state.visionBoard.customLoveNote || "");
   const [savingMemory, setSavingMemory] = useState(false);
@@ -345,6 +347,9 @@ export function VisionBoardBuilder({
           title: (titleDraft || "Our Future Together").slice(0, 120),
           note: summaryNote.slice(0, 4000),
           tags: ["our-future-together", "vision-board"],
+          roomCode: roomCode || roomSession?.code,
+          token: roomSession?.inviteToken,
+          memberId: roomSession?.memberId,
           meta: {
             experience: "our-future-together",
             roomCode: roomCode || null,
@@ -363,6 +368,7 @@ export function VisionBoardBuilder({
         return;
       }
       setMemorySaved(true);
+      window.dispatchEvent(new CustomEvent("nearli:love-meter-refresh"));
     } catch {
       setMemoryError("Network issue while saving to Memories.");
     } finally {

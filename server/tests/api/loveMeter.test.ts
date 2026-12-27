@@ -1,0 +1,141 @@
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { startIsolatedTestServer, type TestServerContext } from "../helpers/testServer.js";
+import {
+  awardLoveMeterEvent,
+  computeLevelProgress,
+  DAILY_TIME_REWARD_CAP,
+  getLoveMeterSummary,
+  processSharedPlayHeartbeat,
+} from "../../src/services/loveMeterService.js";
+import { hydrateRoomFromDb } from "../../src/services/roomRecordStore.js";
+
+const ORIGIN = "http://localhost:3001";
+
+describe("Love Meter Persistence, Scoring, Idempotency & Anti-Abuse", () => {
+  let ctx: TestServerContext;
+
+  beforeAll(async () => {
+    ctx = await startIsolatedTestServer();
+  });
+
+  afterAll(async () => {
+    await ctx.teardown();
+  });
+
+  beforeEach(async () => {
+    await ctx.clearDatabase();
+  });
+
+  it("computes level thresholds (1-5) without resetting lifetime points", () => {
+    expect(computeLevelProgress(0)).toMatchObject({ currentLevel: 1, levelTitle: "Sweethearts", levelPercentage: 0 });
+    expect(computeLevelProgress(999)).toMatchObject({ currentLevel: 1, levelTitle: "Sweethearts", levelPercentage: 99, pointsToNextLevel: 1 });
+    expect(computeLevelProgress(1000)).toMatchObject({ currentLevel: 2, levelTitle: "Lovebirds", levelPercentage: 0 });
+    expect(computeLevelProgress(2500)).toMatchObject({ currentLevel: 3, levelTitle: "Inseparable", levelPercentage: 50 });
+    expect(computeLevelProgress(3250)).toMatchObject({ currentLevel: 4, levelTitle: "Soulmates", levelPercentage: 25 });
+    expect(computeLevelProgress(4350)).toMatchObject({
+      currentLevel: 5,
+      levelTitle: "Forever Together",
+      levelPercentage: 100,
+      isMaxLevel: true,
+      lifetimeBonusPoints: 350,
+    });
+  });
+
+  it("prevents duplicate rewards under concurrent identical submissions and enforces daily time caps", async () => {
+    const coupleId = "room:CONC11";
+
+    // Fire 5 concurrent identical completion events
+    const results = await Promise.all(
+      Array.from({ length: 5 }).map(() =>
+        awardLoveMeterEvent({
+          coupleId,
+          eventType: "game_completed",
+          sourceActivity: "ludo",
+          label: "Completed Ludo match",
+          idempotencyKey: `${coupleId}:ludo:match-1`,
+        })
+      )
+    );
+
+    const awardedCount = results.filter((r) => r.awarded).length;
+    expect(awardedCount).toBe(1);
+
+    const summary = await getLoveMeterSummary(coupleId);
+    expect(summary.totalPoints).toBe(20);
+
+    // Daily time-reward cap (max 3/day)
+    const day = "2026-12-27";
+    const nowMs = Date.parse(`${day}T12:00:00.000Z`);
+    for (let i = 0; i < DAILY_TIME_REWARD_CAP + 2; i++) {
+      await awardLoveMeterEvent({
+        coupleId,
+        eventType: "active_shared_play_10m",
+        sourceActivity: "shared-play-time",
+        label: "10 minutes of active shared play",
+        idempotencyKey: `${coupleId}:time:${day}:${i}`,
+        nowMs,
+      });
+    }
+
+    const afterCap = await getLoveMeterSummary(coupleId);
+    expect(afterCap.totalPoints).toBe(20 + DAILY_TIME_REWARD_CAP * 10);
+  });
+
+  it("enforces room authorization, awards points on real Tic-Tac-Toe win, and rejects idle single-user heartbeats", async () => {
+    const createRes = await request(ctx.app)
+      .post("/api/rooms")
+      .set("Origin", ORIGIN)
+      .send({ displayName: "Aarav", mode: "couple" });
+    const code = createRes.body.room.code as string;
+    const token = createRes.body.inviteToken as string;
+    const m1 = createRes.body.memberId as string;
+
+    // Single-partner idle heartbeat must NOT award time points
+    const singleRoom = await hydrateRoomFromDb(code);
+    expect(singleRoom).toBeTruthy();
+    const idleRes = await processSharedPlayHeartbeat(singleRoom!, m1, Date.now());
+    expect(idleRes).toBeNull();
+
+    // Partner joins
+    const joinRes = await request(ctx.app)
+      .post(`/api/rooms/${code}/join`)
+      .set("Origin", ORIGIN)
+      .send({ token, displayName: "Maya" });
+    const m2 = joinRes.body.memberId as string;
+
+    // Unauthorized access rejected
+    const unauth = await request(ctx.app).get(
+      `/api/rooms/${code}/love-meter?token=${token}&memberId=intruder`
+    );
+    expect(unauth.status).toBe(403);
+
+    // Play Tic-Tac-Toe to completion: X(0,1,2) vs O(3,4)
+    const moves: Array<[string, number]> = [
+      [m1, 0],
+      [m2, 3],
+      [m1, 1],
+      [m2, 4],
+      [m1, 2],
+    ];
+    for (const [mid, index] of moves) {
+      const mv = await request(ctx.app)
+        .post(`/api/rooms/${code}/tictactoe`)
+        .set("Origin", ORIGIN)
+        .send({ token, memberId: mid, action: "move", index });
+      expect(mv.status).toBe(200);
+    }
+
+    // Both partners see 20 points on GET /love-meter
+    const meterResA = await request(ctx.app).get(
+      `/api/rooms/${code}/love-meter?token=${token}&memberId=${m1}`
+    );
+    const meterResB = await request(ctx.app).get(
+      `/api/rooms/${code}/love-meter?token=${token}&memberId=${m2}`
+    );
+    expect(meterResA.status).toBe(200);
+    expect(meterResA.body.meter.totalPoints).toBe(20);
+    expect(meterResB.body.meter.totalPoints).toBe(20);
+    expect(meterResA.body.meter.recentEvents[0].label).toContain("Tic-Tac-Toe");
+  });
+});

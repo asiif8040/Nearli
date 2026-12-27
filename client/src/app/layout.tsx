@@ -6,6 +6,7 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { RoomSessionProvider } from "@/components/room/RoomSessionContext";
 import { AuthProvider } from "@/components/auth/AuthContext";
+import { LoveMeter } from "@/components/love-meter/LoveMeter";
 import { getSiteUrl } from "@/lib/utils";
 
 const grotesk = Plus_Jakarta_Sans({
@@ -81,6 +82,7 @@ export default function RootLayout({
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />
+              <LoveMeter />
             </RoomSessionProvider>
           </AuthProvider>
         </MotionConfig>
