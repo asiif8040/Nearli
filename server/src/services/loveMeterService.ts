@@ -271,7 +271,8 @@ export async function awardLoveMeterEvent(
     }
   }
 
-  // Ensure base meter exists first
+  // Ensure base meter and unique idempotency index exist before atomic insert
+  await LoveMeterEvent.init();
   await getLoveMeterSummary(input.coupleId);
 
   // Idempotent event insert (unique index on idempotencyKey prevents double-awards)

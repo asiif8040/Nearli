@@ -1,14 +1,13 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startIsolatedTestServer, type TestServerContext } from "../helpers/testServer.js";
-import {
-  awardLoveMeterEvent,
-  computeLevelProgress,
-  DAILY_TIME_REWARD_CAP,
-  getLoveMeterSummary,
-  processSharedPlayHeartbeat,
-} from "../../src/services/loveMeterService.js";
-import { hydrateRoomFromDb } from "../../src/services/roomRecordStore.js";
+
+let awardLoveMeterEvent: typeof import("../../src/services/loveMeterService.js").awardLoveMeterEvent;
+let computeLevelProgress: typeof import("../../src/services/loveMeterService.js").computeLevelProgress;
+let DAILY_TIME_REWARD_CAP: typeof import("../../src/services/loveMeterService.js").DAILY_TIME_REWARD_CAP;
+let getLoveMeterSummary: typeof import("../../src/services/loveMeterService.js").getLoveMeterSummary;
+let processSharedPlayHeartbeat: typeof import("../../src/services/loveMeterService.js").processSharedPlayHeartbeat;
+let hydrateRoomFromDb: typeof import("../../src/services/roomRecordStore.js").hydrateRoomFromDb;
 
 const ORIGIN = "http://localhost:3001";
 
@@ -17,6 +16,14 @@ describe("Love Meter Persistence, Scoring, Idempotency & Anti-Abuse", () => {
 
   beforeAll(async () => {
     ctx = await startIsolatedTestServer();
+    const lm = await import("../../src/services/loveMeterService.js");
+    const store = await import("../../src/services/roomRecordStore.js");
+    awardLoveMeterEvent = lm.awardLoveMeterEvent;
+    computeLevelProgress = lm.computeLevelProgress;
+    DAILY_TIME_REWARD_CAP = lm.DAILY_TIME_REWARD_CAP;
+    getLoveMeterSummary = lm.getLoveMeterSummary;
+    processSharedPlayHeartbeat = lm.processSharedPlayHeartbeat;
+    hydrateRoomFromDb = store.hydrateRoomFromDb;
   });
 
   afterAll(async () => {
