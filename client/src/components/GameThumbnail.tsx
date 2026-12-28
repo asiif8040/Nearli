@@ -13,6 +13,7 @@ export function GameThumbnail({ slug, className }: GameThumbnailProps) {
     <div
       className={cn(
         "relative flex h-full w-full items-center justify-center overflow-hidden bg-gradient-to-br select-none",
+        slug === "our-future-together" && "from-[#FBF2F6] via-[#F7F3ED] to-[#E9DED2]/80",
         slug === "ludo" && "from-[#F7F3ED] via-[#E9DED2] to-[#F5D5E5]/65",
         slug === "tic-tac-toe" && "from-[#F7F3ED] via-[#FBF2F6] to-[#E9F9FB]",
         slug === "dots-and-boxes" && "from-[#F7F3ED] via-[#E9DED2]/70 to-[#E8F0FE]/80",
@@ -26,6 +27,7 @@ export function GameThumbnail({ slug, className }: GameThumbnailProps) {
         className
       )}
     >
+      {slug === "our-future-together" && <OurFutureTogetherThumb />}
       {slug === "ludo" && <LudoThumb />}
       {slug === "tic-tac-toe" && <TicTacToeThumb />}
       {slug === "dots-and-boxes" && <DotsAndBoxesThumb />}
@@ -36,6 +38,67 @@ export function GameThumbnail({ slug, className }: GameThumbnailProps) {
       {slug === "date-wheel" && <DateWheelThumb />}
       {slug === "two-castles" && <TwoCastlesThumb />}
       {slug === "brain-duel" && <BrainDuelThumb />}
+    </div>
+  );
+}
+
+function OurFutureTogetherThumb() {
+  return (
+    <div className="relative flex h-full w-full items-center justify-center transition-transform duration-500 ease-out group-hover:scale-105 group-hover:-translate-y-0.5">
+      <svg
+        viewBox="0 0 220 140"
+        className="w-48 h-auto drop-shadow-[0_12px_20px_rgba(48,40,35,0.12)]"
+        aria-hidden="true"
+      >
+        {/* Warm editorial vision-board frame */}
+        <rect x="34" y="14" width="152" height="112" rx="16" fill="#FFFDF9" stroke="#D8C5B3" strokeWidth="1.5" />
+
+        {/* Subtle horizon & sunlit sky arc */}
+        <circle cx="154" cy="38" r="11" fill="#F5D5E5" opacity="0.85" />
+        <path d="M46 102 H174" stroke="#E9DED2" strokeWidth="1.5" strokeLinecap="round" />
+
+        {/* Minimalist dream home silhouette */}
+        <path
+          d="M78 102 V66 L110 44 L142 66 V102 Z"
+          fill="#F7F3ED"
+          stroke="#302823"
+          strokeOpacity="0.72"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M72 68 L110 41 L148 68"
+          fill="none"
+          stroke="#C91670"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Warm arched doorway */}
+        <path d="M101 102 V82 A9 9 0 0 1 119 82 V102 Z" fill="#F5D5E5" stroke="#C91670" strokeOpacity="0.5" strokeWidth="1.3" />
+
+        {/* Floating left & right partner chapter chips */}
+        <g transform="translate(20 34) rotate(-8)">
+          <rect x="0" y="0" width="38" height="44" rx="8" fill="#FFFFFF" stroke="#D8C5B3" strokeWidth="1.2" />
+          <rect x="5" y="5" width="28" height="22" rx="4" fill="#F5D5E5" opacity="0.75" />
+          <line x1="6" y1="33" x2="26" y2="33" stroke="#AA9788" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="6" y1="38" x2="20" y2="38" stroke="#D8C5B3" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+
+        <g transform="translate(162 62) rotate(7)">
+          <rect x="0" y="0" width="38" height="44" rx="8" fill="#FFFFFF" stroke="#D8C5B3" strokeWidth="1.2" />
+          <circle cx="19" cy="17" r="7" fill="#E9DED2" />
+          <path d="M15.5 17 C15.5 15 18 14.5 19 16.2 C20 14.5 22.5 15 22.5 17 C22.5 19.3 19 21.5 19 21.5 C19 21.5 15.5 19.3 15.5 17 Z" fill="#C91670" />
+          <line x1="7" y1="32" x2="31" y2="32" stroke="#AA9788" strokeWidth="1.8" strokeLinecap="round" />
+          <line x1="7" y1="37" x2="23" y2="37" stroke="#D8C5B3" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+
+        {/* Heart apex sparkle */}
+        <path
+          d="M110 31.5 C110 31.5 104 27.5 104 24.3 C104 22.4 105.5 21 107.2 21 C108.4 21 109.5 21.7 110 22.8 C110.5 21.7 111.6 21 112.8 21 C114.5 21 116 22.4 116 24.3 C116 27.5 110 31.5 110 31.5 Z"
+          fill="#C91670"
+        />
+      </svg>
     </div>
   );
 }
