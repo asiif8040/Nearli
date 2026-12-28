@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "How NEARLI Works",
   description:
     "Create a private two-person room in seconds, share your secure invite link, and start playing games or capturing memories together.",
+  alternates: { canonical: "/how-it-works" },
 };
 
 export default function HowItWorksPage() {

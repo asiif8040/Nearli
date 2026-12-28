@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "For Friends — NEARLI Friends Mode",
   description:
     "Competitive games, funny dares, and low-pressure hangouts built for best friends living in different cities.",
+  alternates: { canonical: "/for-friends" },
 };
 
 export default function ForFriendsPage() {

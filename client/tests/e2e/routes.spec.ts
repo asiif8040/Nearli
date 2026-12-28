@@ -56,4 +56,18 @@ test.describe("NEARLI Routes & Mobile Responsiveness", () => {
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).not.toContain("/border-beam");
   });
+
+  test("serves SEO metadata assets (OG, Twitter, icon, manifest) and FAQPage JSON-LD", async ({
+    request,
+  }) => {
+    for (const assetPath of ["/opengraph-image", "/twitter-image", "/icon", "/manifest.webmanifest"]) {
+      const res = await request.get(assetPath);
+      expect(res.status()).toBe(200);
+    }
+
+    const homeRes = await request.get("/");
+    expect(homeRes.status()).toBe(200);
+    const html = await homeRes.text();
+    expect(html).toContain('"@type":"FAQPage"');
+  });
 });

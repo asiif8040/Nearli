@@ -3,6 +3,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { CalendarHeart, Lock, Unlock, Mail, Plus, Trash2 } from "lucide-react";
 import { apiFetch } from "@/lib/apiClient";
+import { useRoomSession } from "@/components/room/RoomSessionContext";
+import {
+  dispatchLoveMeterRefreshIfEligible,
+  getRoomRewardContext,
+} from "@/lib/roomRewardContext";
 
 const COUNTDOWN_KEY = "nearli_countdown_v1";
 const LETTERS_KEY = "nearli_letters_v1";
@@ -20,6 +25,9 @@ interface ServerMemoryDoc {
 }
 
 export function MeetingCountdownTool() {
+  const { session } = useRoomSession();
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const [targetDate, setTargetDate] = useState("");
   const [label, setLabel] = useState("Until we meet again");
   const [serverId, setServerId] = useState<string | null>(null);
@@ -97,17 +105,20 @@ export function MeetingCountdownTool() {
               }),
             });
           } else {
+            const roomCtx = getRoomRewardContext(sessionRef.current);
             const res = await apiFetch("/api/memories", {
               method: "POST",
               body: JSON.stringify({
                 type: "countdown",
                 title: label.trim() || "Until we meet again",
                 meta: { targetDate },
+                ...(roomCtx || {}),
               }),
             });
             if (res.ok) {
               const data = (await res.json()) as { memory?: ServerMemoryDoc };
               if (data.memory?._id) setServerId(data.memory._id);
+              dispatchLoveMeterRefreshIfEligible(res, roomCtx);
             }
           }
         } catch {
@@ -214,6 +225,9 @@ function mapServerLetter(m: ServerMemoryDoc): LetterItem {
 }
 
 export function OpenWhenLettersTool() {
+  const { session } = useRoomSession();
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const [letters, setLetters] = useState<LetterItem[]>([]);
   const [trigger, setTrigger] = useState("");
   const [body, setBody] = useState("");
@@ -301,6 +315,7 @@ export function OpenWhenLettersTool() {
     setUnlockDate("");
 
     try {
+      const roomCtx = getRoomRewardContext(session);
       const res = await apiFetch("/api/memories", {
         method: "POST",
         body: JSON.stringify({
@@ -308,6 +323,7 @@ export function OpenWhenLettersTool() {
           title: cleanTrigger,
           note: cleanBody,
           meta: { unlockDate: cleanUnlockDate, unlocked: false },
+          ...(roomCtx || {}),
         }),
       });
       if (res.ok) {
@@ -316,6 +332,7 @@ export function OpenWhenLettersTool() {
           mapServerLetter(data.memory),
           ...prev.filter((l) => l.id !== "letter-sample"),
         ]);
+        dispatchLoveMeterRefreshIfEligible(res, roomCtx);
         return;
       }
     } catch {

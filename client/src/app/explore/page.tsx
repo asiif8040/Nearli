@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "Explore Games & Activities",
   description:
     "Filter and play two-player games, virtual date experiences, and creative shared tools crafted for couples and friends on NEARLI.",
+  alternates: { canonical: "/explore" },
 };
 
 export default async function ExplorePage({

@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Award, ChevronUp, Heart, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import { Award, ChevronUp, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { useRoomSession } from "@/components/room/RoomSessionContext";
 import { apiFetch, parseApiJson } from "@/lib/apiClient";
 import { getRoomSocket } from "@/lib/socketClient";
@@ -42,6 +42,120 @@ export interface LoveMeterSummary {
 export interface LoveMeterProps {
   initialMeter?: LoveMeterSummary | null;
   forceVisible?: boolean;
+}
+
+const HEART_PATH =
+  "M20 33.5C19.3 33 5 22.8 5 12.6C5 7.5 9.1 3.5 14.1 3.5C16.9 3.5 19.2 4.8 20 6.8C20.8 4.8 23.1 3.5 25.9 3.5C30.9 3.5 35 7.5 35 12.6C35 22.8 20.7 33 20 33.5Z";
+
+function HeartLiquidIcon({
+  percentage,
+  reducedMotion,
+}: {
+  percentage: number;
+  reducedMotion: boolean;
+}) {
+  const uid = useId().replace(/:/g, "");
+  const clipId = `nearli-heart-clip-${uid}`;
+  const clamped = Math.min(100, Math.max(0, percentage));
+  // Heart spans roughly y=3.5 (top) to y=33.5 (bottom tip)
+  const fillY = 33.5 - (clamped / 100) * 30;
+
+  return (
+    <svg
+      viewBox="0 0 40 36"
+      className="h-9 w-9 shrink-0 drop-shadow-[0_4px_10px_rgba(201,22,112,0.28)]"
+      aria-hidden="true"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <path d={HEART_PATH} />
+        </clipPath>
+      </defs>
+
+      {/* Heart interior base */}
+      <path d={HEART_PATH} fill="#FDF2F6" />
+
+      {/* Liquid fill constrained inside heart clipPath */}
+      <g clipPath={`url(#${clipId})`}>
+        <motion.g
+          data-testid="love-meter-liquid-fill"
+          data-percentage={clamped}
+          initial={false}
+          animate={{ y: fillY }}
+          transition={
+            reducedMotion
+              ? { duration: 0 }
+              : { type: "spring", stiffness: 90, damping: 18 }
+          }
+        >
+          {/* Back dusty-rose wave */}
+          <motion.path
+            d="M-20 0 Q-10 -2.5 0 0 T20 0 T40 0 T60 0 V40 H-20 Z"
+            fill="#E98AB8"
+            opacity={0.7}
+            animate={
+              reducedMotion || clamped === 0 || clamped === 100
+                ? { x: 0 }
+                : { x: [0, -20] }
+            }
+            transition={{
+              duration: 3.6,
+              repeat: Infinity,
+              ease: "linear",
+            }}
+          />
+          {/* Front NEARLI pink wave */}
+          <motion.path
+            d="M-20 0.8 Q-10 3 0 0.8 T20 0.8 T40 0.8 T60 0.8 V40 H-20 Z"
+            fill="#C91670"
+            animate={
+              reducedMotion || clamped === 0 || clamped === 100
+                ? { x: 0 }
+                : { x: [-20, 0] }
+            }
+            transition={{
+              duration: 2.8,
+              repeat: Infinity,
+              ease: "linear",
+            }}
+          />
+          {/* Subtle rising bubbles */}
+          {!reducedMotion && clamped > 15 && (
+            <>
+              <motion.circle
+                cx="15"
+                cy="12"
+                r="1.1"
+                fill="#FFFFFF"
+                opacity={0.55}
+                animate={{ cy: [16, 4], opacity: [0, 0.65, 0] }}
+                transition={{ duration: 2.6, repeat: Infinity, ease: "easeOut" }}
+              />
+              <motion.circle
+                cx="24"
+                cy="15"
+                r="0.9"
+                fill="#FFFFFF"
+                opacity={0.5}
+                animate={{ cy: [19, 6], opacity: [0, 0.55, 0] }}
+                transition={{ duration: 3.2, repeat: Infinity, ease: "easeOut", delay: 1.1 }}
+              />
+            </>
+          )}
+        </motion.g>
+      </g>
+
+      {/* Crisp heart outline */}
+      <path
+        d={HEART_PATH}
+        fill="none"
+        stroke="#C91670"
+        strokeOpacity={0.75}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMeterProps) {
@@ -86,6 +200,12 @@ export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMet
       setLoading(false);
     }
   }, [session?.code, session?.inviteToken, session?.memberId]);
+
+  useEffect(() => {
+    if (initialMeter) {
+      setMeter(initialMeter);
+    }
+  }, [initialMeter]);
 
   useEffect(() => {
     if (!hydrated || !session?.code) {
@@ -141,9 +261,6 @@ export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMet
   }
 
   const pct = meter?.levelPercentage ?? 0;
-  const radius = 14;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference - (pct / 100) * circumference;
 
   return (
     <div className="fixed bottom-4 left-4 z-40 sm:bottom-6 sm:left-6 print:hidden">
@@ -315,31 +432,7 @@ export function LoveMeter({ initialMeter = null, forceVisible = false }: LoveMet
           "group flex items-center gap-2.5 rounded-full border border-[#E98AB8]/85 bg-[#FFFDF9]/95 px-3.5 py-2 shadow-[0_14px_34px_-12px_rgba(201,22,112,0.52)] backdrop-blur-md transition-colors hover:border-[#C91670]"
         )}
       >
-        <div className="relative flex h-8 w-8 items-center justify-center">
-          <svg className="h-8 w-8 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
-            <circle
-              cx="18"
-              cy="18"
-              r={radius}
-              fill="none"
-              stroke="#F5D5E5"
-              strokeWidth="3"
-            />
-            <circle
-              cx="18"
-              cy="18"
-              r={radius}
-              fill="none"
-              stroke="#C91670"
-              strokeWidth="3"
-              strokeDasharray={circumference}
-              strokeDashoffset={dashOffset}
-              strokeLinecap="round"
-              className="transition-all duration-500"
-            />
-          </svg>
-          <Heart className="absolute h-3.5 w-3.5 text-[#C91670] fill-current transition-transform duration-200 group-hover:scale-110" />
-        </div>
+        <HeartLiquidIcon percentage={pct} reducedMotion={prefersReducedMotion} />
 
         <div className="text-left leading-tight">
           <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#C91670]">

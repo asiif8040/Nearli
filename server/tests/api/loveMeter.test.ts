@@ -145,4 +145,57 @@ describe("Love Meter Persistence, Scoring, Idempotency & Anti-Abuse", () => {
     expect(meterResB.body.meter.totalPoints).toBe(20);
     expect(meterResA.body.meter.recentEvents[0].label).toContain("Tic-Tac-Toe");
   });
+
+  it("awards +25 on authenticated POST /api/memories only with authorized room context", async () => {
+    const agent = request.agent(ctx.app);
+    await agent.post("/api/auth/signup").set("Origin", ORIGIN).send({
+      email: "couple-mem@example.com",
+      password: "StrongPassword123!",
+      name: "Aarav",
+    });
+
+    const createRes = await request(ctx.app)
+      .post("/api/rooms")
+      .set("Origin", ORIGIN)
+      .send({ displayName: "Aarav", mode: "couple" });
+    const code = createRes.body.room.code as string;
+    const token = createRes.body.inviteToken as string;
+    const m1 = createRes.body.memberId as string;
+
+    // 1. Personal memory without room context -> saved, loveMeter null
+    const personalRes = await agent
+      .post("/api/memories")
+      .set("Origin", ORIGIN)
+      .send({ type: "scrapbook", title: "Personal note" });
+    expect(personalRes.status).toBe(201);
+    expect(personalRes.body.loveMeter).toBeNull();
+
+    // 2. Forged memberId -> saved as personal memory, NO Love Meter reward
+    const forgedRes = await agent
+      .post("/api/memories")
+      .set("Origin", ORIGIN)
+      .send({
+        type: "scrapbook",
+        title: "Forged room attempt",
+        roomCode: code,
+        token,
+        memberId: "intruder-id",
+      });
+    expect(forgedRes.status).toBe(201);
+    expect(forgedRes.body.loveMeter).toBeNull();
+
+    // 3. Valid authorized room context -> awards +25
+    const sharedRes = await agent
+      .post("/api/memories")
+      .set("Origin", ORIGIN)
+      .send({
+        type: "scrapbook",
+        title: "Our first memory",
+        roomCode: code,
+        token,
+        memberId: m1,
+      });
+    expect(sharedRes.status).toBe(201);
+    expect(sharedRes.body.loveMeter?.totalPoints).toBe(25);
+  });
 });

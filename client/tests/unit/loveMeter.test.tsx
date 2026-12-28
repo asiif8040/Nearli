@@ -111,4 +111,39 @@ describe("LoveMeter UI", () => {
     fireEvent.click(screen.getByRole("button", { name: /Toggle shared Love Meter/i }));
     expect(screen.getByText(/Forever Together unlocked \(\+250 ongoing lifetime pts\)/i)).toBeInTheDocument();
   });
+
+  it("renders heart liquid fill for 0%, intermediate, and 100%, and updates on increase/decrease", () => {
+    const { rerender } = render(
+      <LoveMeter
+        initialMeter={{ ...SAMPLE_METER, levelPercentage: 0, totalPoints: 0, currentLevel: 1, levelTitle: "Sweethearts" }}
+        forceVisible
+      />
+    );
+    expect(screen.getByTestId("love-meter-liquid-fill")).toHaveAttribute("data-percentage", "0");
+
+    rerender(
+      <LoveMeter
+        initialMeter={{ ...SAMPLE_METER, levelPercentage: 65, totalPoints: 1650 }}
+        forceVisible
+      />
+    );
+    expect(screen.getByTestId("love-meter-liquid-fill")).toHaveAttribute("data-percentage", "65");
+    expect(screen.getByText("65% · 1650 pts")).toBeInTheDocument();
+
+    rerender(
+      <LoveMeter
+        initialMeter={{ ...SAMPLE_METER, levelPercentage: 30, totalPoints: 1300 }}
+        forceVisible
+      />
+    );
+    expect(screen.getByTestId("love-meter-liquid-fill")).toHaveAttribute("data-percentage", "30");
+
+    rerender(
+      <LoveMeter
+        initialMeter={{ ...SAMPLE_METER, levelPercentage: 100, totalPoints: 4000, isMaxLevel: true }}
+        forceVisible
+      />
+    );
+    expect(screen.getByTestId("love-meter-liquid-fill")).toHaveAttribute("data-percentage", "100");
+  });
 });

@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   title: "Shared Memories Studio",
   description:
     "Capture snapshots in the browser Photobooth, sketch together on the canvas, keep a digital scrapbook, track your countdown, and seal Open When letters.",
+  alternates: { canonical: "/memories" },
 };
 
 export default function MemoriesPage() {

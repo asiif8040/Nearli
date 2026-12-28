@@ -9,6 +9,7 @@ export const metadata: Metadata = {
   title: "Virtual Dates",
   description:
     "Make an ordinary night feel special with the spinning Date Wheel, dual-reveal Question of the Day, and curated long-distance date experiences.",
+  alternates: { canonical: "/virtual-dates" },
 };
 
 export default function VirtualDatesPage() {

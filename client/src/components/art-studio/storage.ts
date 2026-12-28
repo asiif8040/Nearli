@@ -1,4 +1,8 @@
 import { apiFetch, uploadMediaToCloudinary } from "@/lib/apiClient";
+import {
+  dispatchLoveMeterRefreshIfEligible,
+  getRoomRewardContext,
+} from "@/lib/roomRewardContext";
 
 export interface SavedArtwork {
   id: string;
@@ -52,7 +56,8 @@ export function saveArtworkToGallery(item: Omit<SavedArtwork, "id" | "createdAt"
           cloudUrl = up.secureUrl;
         }
       }
-      await apiFetch("/api/memories", {
+      const roomCtx = getRoomRewardContext();
+      const res = await apiFetch("/api/memories", {
         method: "POST",
         body: JSON.stringify({
           type: "artwork",
@@ -65,8 +70,10 @@ export function saveArtworkToGallery(item: Omit<SavedArtwork, "id" | "createdAt"
             ...(cloudUrl ? { imageUrl: cloudUrl } : {}),
           },
           fileIds,
+          ...(roomCtx || {}),
         }),
       });
+      dispatchLoveMeterRefreshIfEligible(res, roomCtx);
     } catch {
       // non-fatal
     }
@@ -125,7 +132,8 @@ export function saveArtworkToMemories(art: SavedArtwork): boolean {
           cloudUrl = up.secureUrl;
         }
       }
-      await apiFetch("/api/memories", {
+      const roomCtx = getRoomRewardContext();
+      const res = await apiFetch("/api/memories", {
         method: "POST",
         body: JSON.stringify({
           type: "scrapbook",
@@ -137,8 +145,10 @@ export function saveArtworkToMemories(art: SavedArtwork): boolean {
             ...(cloudUrl ? { imageUrl: cloudUrl } : {}),
           },
           fileIds,
+          ...(roomCtx || {}),
         }),
       });
+      dispatchLoveMeterRefreshIfEligible(res, roomCtx);
     } catch {
       // non-fatal
     }

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Info, Users } from "lucide-react";
 import { GAMES_CATALOG } from "@/data/catalog";
 import { GamePlayerClient } from "@/components/games/GamePlayerClient";
+import { getSiteUrl } from "@/lib/utils";
 
 export function generateStaticParams() {
   return GAMES_CATALOG.map((game) => ({ slug: game.slug }));
@@ -21,6 +22,7 @@ export async function generateMetadata({
   return {
     title: `${game.title} — Play for Two`,
     description: game.shortDescription,
+    alternates: { canonical: `${getSiteUrl()}/games/${game.slug}` },
   };
 }
 

@@ -3,6 +3,11 @@
 import React, { useEffect, useState } from "react";
 import { BookOpen, Plus, Trash2, ImagePlus } from "lucide-react";
 import { apiFetch, uploadMediaToCloudinary } from "@/lib/apiClient";
+import { useRoomSession } from "@/components/room/RoomSessionContext";
+import {
+  dispatchLoveMeterRefreshIfEligible,
+  getRoomRewardContext,
+} from "@/lib/roomRewardContext";
 
 interface MemoryEntry {
   id: string;
@@ -53,6 +58,7 @@ function mapServerMemory(m: ServerMemoryDoc): MemoryEntry {
 }
 
 export function ScrapbookTool() {
+  const { session } = useRoomSession();
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -178,6 +184,7 @@ export function ScrapbookTool() {
         }
       }
 
+      const roomCtx = getRoomRewardContext(session);
       const res = await apiFetch("/api/memories", {
         method: "POST",
         body: JSON.stringify({
@@ -186,6 +193,7 @@ export function ScrapbookTool() {
           note: cleanNote,
           meta: { date: formattedDate, ...(cloudUrl ? { imageUrl: cloudUrl } : {}) },
           fileIds,
+          ...(roomCtx || {}),
         }),
       });
 
@@ -195,6 +203,7 @@ export function ScrapbookTool() {
           mapServerMemory(data.memory),
           ...prev.filter((item) => item.id !== "starter-1"),
         ]);
+        dispatchLoveMeterRefreshIfEligible(res, roomCtx);
       } else {
         const fallback: MemoryEntry = {
           id: `${Date.now()}`,
