@@ -1,13 +1,21 @@
 import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { startIsolatedTestServer, type TestServerContext } from "../helpers/testServer.js";
+import type {
+  awardLoveMeterEvent as AwardLoveMeterEventFn,
+  computeLevelProgress as ComputeLevelProgressFn,
+  DAILY_TIME_REWARD_CAP as DailyTimeRewardCapType,
+  getLoveMeterSummary as GetLoveMeterSummaryFn,
+  processSharedPlayHeartbeat as ProcessSharedPlayHeartbeatFn,
+} from "../../src/services/loveMeterService.js";
+import type { hydrateRoomFromDb as HydrateRoomFromDbFn } from "../../src/services/roomRecordStore.js";
 
-let awardLoveMeterEvent: typeof import("../../src/services/loveMeterService.js").awardLoveMeterEvent;
-let computeLevelProgress: typeof import("../../src/services/loveMeterService.js").computeLevelProgress;
-let DAILY_TIME_REWARD_CAP: typeof import("../../src/services/loveMeterService.js").DAILY_TIME_REWARD_CAP;
-let getLoveMeterSummary: typeof import("../../src/services/loveMeterService.js").getLoveMeterSummary;
-let processSharedPlayHeartbeat: typeof import("../../src/services/loveMeterService.js").processSharedPlayHeartbeat;
-let hydrateRoomFromDb: typeof import("../../src/services/roomRecordStore.js").hydrateRoomFromDb;
+let awardLoveMeterEvent: typeof AwardLoveMeterEventFn;
+let computeLevelProgress: typeof ComputeLevelProgressFn;
+let DAILY_TIME_REWARD_CAP: typeof DailyTimeRewardCapType;
+let getLoveMeterSummary: typeof GetLoveMeterSummaryFn;
+let processSharedPlayHeartbeat: typeof ProcessSharedPlayHeartbeatFn;
+let hydrateRoomFromDb: typeof HydrateRoomFromDbFn;
 
 const ORIGIN = "http://localhost:3001";
 

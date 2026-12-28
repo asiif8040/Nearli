@@ -7,6 +7,10 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 30000,
     fileParallelism: false,
+    env: {
+      NODE_ENV: "test",
+      MONGODB_URI: "mongodb://127.0.0.1:27017/nearli-vitest-placeholder",
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary", "html"],
