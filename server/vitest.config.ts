@@ -7,6 +7,7 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 30000,
     fileParallelism: false,
+    setupFiles: ["./tests/helpers/vitestSetup.ts"],
     env: {
       NODE_ENV: "test",
       MONGODB_URI: "mongodb://127.0.0.1:27017/nearli-vitest-placeholder",
